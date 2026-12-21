@@ -1274,7 +1274,7 @@ def ask_gemini(user_text):
         speak(reply)
     except Exception as e:
         print(f"API Error: {e}")
-        fb = ask_backup_ai(prompt) if "ask_backup_ai" in globals() else None
+        fb = ask_backup_ai(user_text) if "ask_backup_ai" in globals() else None
         if fb:
             speak(fb)
         else:
