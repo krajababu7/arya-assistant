@@ -1,0 +1,6 @@
+flask
+gunicorn
+requests
+edge-tts
+google-genai
+python-dotenv
