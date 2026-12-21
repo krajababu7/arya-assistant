@@ -1564,15 +1564,17 @@ HTML_UI = """<!DOCTYPE html>
 
 def _arya_web_reply(msg):
     try:
-        # Agar aapke file mein Gemini/OpenRouter helper function hai, toh use use karein:
+        user_text = msg
+        prompt = msg
         if 'ask_gemini' in globals():
-            return ask_gemini(msg)
+            res = ask_gemini(msg)
+            return res if res else "Jawab nahi mila."
         if 'ask_ai' in globals():
-            return ask_ai(msg)
-        return f"Maine suna: {msg} (UI connected! Ab isse apne Gemini function se jodna baaki hai.)"
+            res = ask_ai(msg)
+            return res if res else "Jawab nahi mila."
+        return f"Maine suna: {msg}"
     except Exception as e:
         return f"Error: {e}"
-
 def app(environ, start_response):
     path = environ.get('PATH_INFO', '/')
     method = environ.get('REQUEST_METHOD', 'GET')
