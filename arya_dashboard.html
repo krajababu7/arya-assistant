@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arya Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --danger: #ef4444;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); }
+    h1 { font-size: 1.4rem; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; }
+    .btn { background: var(--accent); color: #0f172a; border: none; padding: 8px 12px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .btn-del { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .card { background: var(--card); padding: 14px; border-radius: 12px; margin-bottom: 14px; }
+    .label { color: var(--muted); font-size: 0.8rem; }
+    .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .cat-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .chip { background: #0f172a; padding: 6px 10px; border-radius: 999px; font-size: 0.82rem; border: 1px solid #334155; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #334155; }
+    .row:last-child { border-bottom: none; }
+    .item-title { font-weight: 600; }
+    .item-sub { font-size: 0.75rem; color: var(--muted); }
+    .amt { font-weight: 700; color: var(--ok); margin-right: 10px; }
+    .note-box { font-size: 0.9rem; padding: 8px 0; border-bottom: 1px solid #334155; }
+    .note-box:last-child { border-bottom: none; }
+    .setup { display: none; }
+    input { width: 100%; padding: 8px; margin: 6px 0 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: var(--text); }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>Arya Cloud Dashboard</span>
+    <button class="btn" onclick="loadData()">Refresh</button>
+  </h1>
+
+  <div id="setup" class="card setup">
+    <div class="label">Supabase Anon Key daalein (ek hi baar save hoga)</div>
+    <input id="keyInput" type="password" placeholder="Paste SUPABASE_KEY here" />
+    <button class="btn" onclick="saveKey()">Save & Connect</button>
+  </div>
+
+  <div class="grid">
+    <div class="card" style="margin:0">
+      <div class="label">Today Total</div>
+      <div class="value" id="todayTotal">₹0</div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="label">Month Total</div>
+      <div class="value" id="monthTotal">₹0</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">Category Breakdown (This Month)</div>
+    <div class="cat-list" id="catList"></div>
+  </div>
+
+  <div class="card">
+    <div class="label">Recent Expenses</div>
+    <div id="expenseList">Loading...</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Recent Notes</div>
+    <div id="noteList">Loading...</div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://pfjybypnrleotokqnzic.supabase.co";
+    let SUPABASE_KEY = localStorage.getItem("arya_supabase_key") || "";
+
+    function saveKey() {
+      const val = document.getElementById("keyInput").value.trim();
+      if (!val) return;
+      SUPABASE_KEY = val;
+      localStorage.setItem("arya_supabase_key", val);
+      document.getElementById("setup").style.display = "none";
+      loadData();
+    }
+
+    async function api(path, method = "GET") {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+        method,
+        headers: {
+          "apikey": SUPABASE_KEY,
+          "Authorization": `Bearer ${SUPABASE_KEY}`,
+          "Content-Type": "application/json"
+        }
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return method === "DELETE" ? null : res.json();
+    }
+
+    async function delExpense(id) {
+      if (!confirm("Delete this expense?")) return;
+      await api(`arya_expenses?id=eq.${id}`, "DELETE");
+      loadData();
+    }
+
+    async function loadData() {
+      if (!SUPABASE_KEY) {
+        document.getElementById("setup").style.display = "block";
+        document.getElementById("expenseList").textContent = "Key add karo upar.";
+        document.getElementById("noteList").textContent = "Key add karo upar.";
+        return;
+      }
+
+      try {
+        const now = new Date();
+        const todayStr = now.toISOString().slice(0, 10);
+        const monthStr = now.toISOString().slice(0, 7);
+
+        const expenses = await api("arya_expenses?select=*&order=created_at.desc&limit=50");
+        const notes = await api("arya_notes?select=*&order=created_at.desc&limit=10");
+
+        let todaySum = 0, monthSum = 0;
+        const cats = {};
+
+        expenses.forEach(e => {
+          const d = (e.created_at || "").slice(0, 10);
+          const m = (e.created_at || "").slice(0, 7);
+          const amt = parseFloat(e.amount || 0);
+          if (d === todayStr) todaySum += amt;
+          if (m === monthStr) {
+            monthSum += amt;
+            const c = e.category || "General";
+            cats[c] = (cats[c] || 0) + amt;
+          }
+        });
+
+        document.getElementById("todayTotal").textContent = "₹" + todaySum.toFixed(0);
+        document.getElementById("monthTotal").textContent = "₹" + monthSum.toFixed(0);
+
+        document.getElementById("catList").innerHTML = Object.entries(cats)
+          .map(([c, v]) => `<div class="chip">${c}: ₹${v.toFixed(0)}</div>`)
+          .join("") || "<span class='item-sub'>No data yet</span>";
+
+        document.getElementById("expenseList").innerHTML = expenses.map(e => `
+          <div class="row">
+            <div>
+              <div class="item-title">${e.item}</div>
+              <div class="item-sub">${e.category || "General"} • ${(e.created_at || "").slice(0, 10)}</div>
+            </div>
+            <div>
+              <span class="amt">₹${e.amount}</span>
+              <button class="btn-del" onclick="delExpense(${e.id})">Del</button>
+            </div>
+          </div>
+        `).join("") || "<div class='item-sub'>No expenses yet</div>";
+
+        document.getElementById("noteList").innerHTML = notes.map(n => `
+          <div class="note-box">
+            <div>${n.content}</div>
+            <div class="item-sub">${(n.created_at || "").slice(0, 16).replace("T", " ")}</div>
+          </div>
+        `).join("") || "<div class='item-sub'>No notes yet</div>";
+      } catch (err) {
+        document.getElementById("expenseList").textContent = "Error: " + err.message;
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
