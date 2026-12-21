@@ -13,10 +13,19 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-import edge_tts
+import os
 from google import genai
 
-client = genai.Client()
+# Render ke environment variable se key uthana (dono formats support karega)
+api_key = (
+    os.environ.get("GEMINI-API-KEY")
+    or os.environ.get("GEMINI_API_KEY")
+    or os.environ.get("GEMINIAPI-KEY")
+)
+
+if not api_key:
+    raise ValueError("API key nahi mili! Render Environment Variables check karein.")
+client = genai.Client(api_key=api_key)
 VOICE = "hi-IN-SwaraNeural"
 WAKE_WORDS = ["arya", "आर्या", "aarya", "आ रहा", "aria", "yaariyan", "यारियां", "ariyan"]
 NOTES_FILE = os.path.expanduser("~/arya_notes.txt")
