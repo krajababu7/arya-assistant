@@ -1490,3 +1490,6 @@ def handle_notes(user_text, low):
 
 if __name__ == "__main__":
     main()
+def app(environ, start_response):
+    start_response('200 OK', [('Content-Type', 'text/plain')])
+    return [b'OK']
