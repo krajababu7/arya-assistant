@@ -60,27 +60,13 @@ def save_memory(history):
 
 chat_history = load_memory()
 
-def speak(text):
-    if USE_ELEVENLABS and 'elevenlabs_speak' in globals() and elevenlabs_speak(text):
-        return
-    print(f"\nArya ({current_mode}): {text}\n")
-    clean_text = text.replace('"', '').replace('*', '').replace('`', '')
-
-    rm={"girlfriend":"-5%","gutter":"+12%","funny":"+8%","serious":"+0%","normal":"+2%"}
-    pm={"girlfriend":"+4Hz","gutter":"-3Hz","funny":"+5Hz","serious":"-2Hz","normal":"+0Hz"}
-    async def _generate():
-        communicate = edge_tts.Communicate(clean_text, VOICE, rate=rm.get(current_mode,"+0%"), pitch=pm.get(current_mode,"+0Hz"))
-        await communicate.save("reply.mp3")
-
-    try:
-        asyncio.run(_generate())
-        subprocess.run(["mpv", "--no-terminal", "reply.mp3"])
-        if os.path.exists("reply.mp3"): os.remove("reply.mp3")
     except Exception as e:
         print(f"TTS error: {e}")
-        subprocess.run(["termux-tts-speak", "-r", "1.05", "-p", "0.95", clean_text])
+        try:
+            subprocess.run(["termux-tts-speak", text])
+        except Exception:
+            pass
 
-def listen(active=False):
     try:
         prompt = f"Sun rahi hoon [{current_mode}]... (Boliye)" if active else "Sleep mode... ('Arya' bolkar jagayein)"
         print(prompt)
