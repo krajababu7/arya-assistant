@@ -1490,6 +1490,107 @@ def handle_notes(user_text, low):
 
 if __name__ == "__main__":
     main()
+import json as _json
+
+HTML_UI = """<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arya AI Assistant</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+  body { background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; }
+  header { background: #1e293b; padding: 14px 18px; font-weight: 600; font-size: 18px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+  .dot { width: 10px; height: 10px; background: #22c55e; border-radius: 50%; }
+  #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; font-size: 15px; word-wrap: break-word; }
+  .user { align-self: flex-end; background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+  .bot { align-self: flex-start; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-bottom-left-radius: 4px; }
+  form { display: flex; padding: 10px; background: #1e293b; border-top: 1px solid #334155; gap: 8px; }
+  input { flex: 1; padding: 12px 14px; border-radius: 24px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 15px; outline: none; }
+  button { padding: 0 20px; border-radius: 24px; border: none; background: #2563eb; color: #fff; font-weight: 600; font-size: 15px; cursor: pointer; }
+  button:disabled { opacity: 0.6; }
+</style>
+</head>
+<body>
+  <header><div class="dot"></div>Arya AI Assistant</header>
+  <div id="chat">
+    <div class="msg bot">Namaste! Main Arya hoon. Bataiye, kya madad karoon?</div>
+  </div>
+  <form id="f">
+    <input id="inp" type="text" placeholder="Message likhein..." autocomplete="off" required />
+    <button id="btn" type="submit">Send</button>
+  </form>
+<script>
+  const chat = document.getElementById('chat');
+  const form = document.getElementById('f');
+  const inp = document.getElementById('inp');
+  const btn = document.getElementById('btn');
+
+  function addMsg(text, cls) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + cls;
+    d.textContent = text;
+    chat.appendChild(d);
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = inp.value.trim();
+    if (!q) return;
+    addMsg(q, 'user');
+    inp.value = '';
+    btn.disabled = true;
+    try {
+      const res = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: q })
+      });
+      const data = await res.json();
+      addMsg(data.reply || 'Koi jawab nahi mila.', 'bot');
+    } catch (err) {
+      addMsg('Connection error: server se baat nahi ho paayi.', 'bot');
+    } finally {
+      btn.disabled = false;
+      inp.focus();
+    }
+  });
+</script>
+</body>
+</html>"""
+
+def _arya_web_reply(msg):
+    try:
+        # Agar aapke file mein Gemini/OpenRouter helper function hai, toh use use karein:
+        if 'ask_gemini' in globals():
+            return ask_gemini(msg)
+        if 'ask_ai' in globals():
+            return ask_ai(msg)
+        return f"Maine suna: {msg} (UI connected! Ab isse apne Gemini function se jodna baaki hai.)"
+    except Exception as e:
+        return f"Error: {e}"
+
 def app(environ, start_response):
-    start_response('200 OK', [('Content-Type', 'text/plain')])
-    return [b'OK']
+    path = environ.get('PATH_INFO', '/')
+    method = environ.get('REQUEST_METHOD', 'GET')
+
+    if path == '/chat' and method == 'POST':
+        try:
+            length = int(environ.get('CONTENT_LENGTH') or 0)
+            raw = environ['wsgi.input'].read(length) if length > 0 else b'{}'
+            data = _json.loads(raw.decode('utf-8'))
+            reply = _arya_web_reply(data.get('message', ''))
+            body = _json.dumps({'reply': reply}).encode('utf-8')
+            start_response('200 OK', [('Content-Type', 'application/json')])
+            return [body]
+        except Exception as e:
+            body = _json.dumps({'reply': f'Server error: {e}'}).encode('utf-8')
+            start_response('500 Internal Server Error', [('Content-Type', 'application/json')])
+            return [body]
+
+    start_response('200 OK', [('Content-Type', 'text/html; charset=utf-8')])
+    return [HTML_UI.encode('utf-8')]
+
