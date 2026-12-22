@@ -1638,19 +1638,41 @@ def _arya_web_reply(msg):
         current_mode = "girlfriend"
         return "Girlfriend mode on ho gaya jaan! Bolo kya baat hai?"
     try:
-        return ask_gemini(msg)
+        captured = []
+        orig_speak = globals().get("speak")
+        def _cap_speak(text):
+            captured.append(str(text))
+        globals()["speak"] = _cap_speak
+        try:
+            res = ask_gemini(msg)
+        finally:
+            if orig_speak:
+                globals()["speak"] = orig_speak
+        if res:
+            return str(res)
+        if captured:
+            return " ".join(captured)
+        return "Jawab nahi mila, ek baar phir se koshish karein."
     except Exception as e:
         return f"Error: {e}"
+
 def app(environ, start_response):
     path = environ.get('PATH_INFO', '/')
     method = environ.get('REQUEST_METHOD', 'GET')
 
     if path == '/chat' and method == 'POST':
         try:
-            length = int(environ.get('CONTENT_LENGTH') or 0)
-            raw = environ['wsgi.input'].read(length) if length > 0 else b'{}'
-            data = _json.loads(raw.decode('utf-8'))
+            length = int(environ.get('CONTENT_LENGTH', 0) or 0)
+            raw = environ['wsgi.input'].read(length) if length else b'{}'
+            data = _json.loads(raw.decode('utf-8') or '{}')
             reply = _arya_web_reply(data.get('message', ''))
+            body = _json.dumps({'reply': reply}).encode('utf-8')
+            start_response('200 OK', [('Content-Type', 'application/json')])
+            return [body]
+        except Exception as e:
+            body = _json.dumps({'reply': f'Server error: {e}'}).encode('utf-8')
+            start_response('500 Internal Server Error', [('Content-Type', 'application/json')])
+            return [body]
             body = _json.dumps({'reply': reply}).encode('utf-8')
             start_response('200 OK', [('Content-Type', 'application/json')])
             return [body]
