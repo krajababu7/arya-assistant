@@ -1701,9 +1701,9 @@ def app(environ, start_response):
         start_response('200 OK', [('Content-Type', 'application/manifest+json')])
         return [body]
             if path == '/sw.js':
-        sw = "self.addEventListener('fetch', function(e) {});"
-        start_response('200 OK', [('Content-Type', 'application/javascript')])
-        return [sw.encode('utf-8')]
+            sw = "self.addEventListener('fetch', function(e) {});"
+            start_response('200 OK', [('Content-Type', 'application/javascript')])
+            return [sw.encode('utf-8')]
 body = _json.dumps({'reply': reply}).encode('utf-8')
             start_response('200 OK', [('Content-Type', 'application/json')])
             return [body]
