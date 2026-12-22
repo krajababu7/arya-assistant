@@ -1681,8 +1681,7 @@ def app(environ, start_response):
             body = _json.dumps({'reply': f'Server error: {e}'}).encode('utf-8')
             start_response('500 Internal Server Error', [('Content-Type', 'application/json')])
             return [body]
-                if path == '/manifest.json':
-    if path == '/manifest.json':
+                    if path == '/manifest.json':
         manifest = {
             "name": "Arya AI Assistant",
             "short_name": "Arya AI",
@@ -1698,13 +1697,15 @@ def app(environ, start_response):
                 }
             ]
         }
-        body = json.dumps(manifest).encode('utf-8')
-        start_response('200 OK', [('Content-Type', 'application/json')])
+        body = _json.dumps(manifest).encode('utf-8')
+        start_response('200 OK', [('Content-Type', 'application/manifest+json')])
         return [body]
 
     if path == '/sw.js':
         sw = "self.addEventListener('fetch', function(e) {});"
         start_response('200 OK', [('Content-Type', 'application/javascript')])
+        return [sw.encode('utf-8')]
+
         return [sw.encode('utf-8')]
 
             body = _json.dumps({'reply': reply}).encode('utf-8')
