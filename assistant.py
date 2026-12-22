@@ -1700,10 +1700,31 @@ def app(environ, start_response):
         body = _json.dumps(manifest).encode('utf-8')
         start_response('200 OK', [('Content-Type', 'application/manifest+json')])
         return [body]
-            if path == '/sw.js':
+    if path == '/manifest.json':
+        manifest = {
+            "name": "Arya AI Assistant",
+            "short_name": "Arya AI",
+            "start_url": "/",
+            "display": "standalone",
+            "background_color": "#0b1220",
+            "theme_color": "#0b1220",
+            "icons": [
+                {
+                    "src": "https://cdn-icons-png.flaticon.com/512/4712/4712039.png",
+                    "sizes": "512x512",
+                    "type": "image/png"
+                }
+            ]
+        }
+        body = _json.dumps(manifest).encode('utf-8')
+        start_response('200 OK', [('Content-Type', 'application/manifest+json')])
+        return [body]
+
+    if path == '/sw.js':
         sw = "self.addEventListener('fetch', function(e) {});"
         start_response('200 OK', [('Content-Type', 'application/javascript')])
         return [sw.encode('utf-8')]
+
 
 body = _json.dumps({'reply': reply}).encode('utf-8')
             start_response('200 OK', [('Content-Type', 'application/json')])
