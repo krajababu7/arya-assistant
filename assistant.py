@@ -1374,6 +1374,8 @@ HTML_UI = """<!DOCTYPE html>
 <html lang="hi">
 <head>
 <link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
 <meta name="theme-color" content="#0b0614">
 <script>
   if ('serviceWorker' in navigator) {
@@ -1835,19 +1837,30 @@ def app(environ, start_response):
             start_response('500 Internal Server Error', [('Content-Type', 'application/json')])
             return [body]
 
+    if path == '/icon.png':
+        icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon.png')
+        if os.path.exists(icon_path):
+            with open(icon_path, 'rb') as f:
+                img_data = f.read()
+            start_response('200 OK', [('Content-Type', 'image/png')])
+            return [img_data]
+        start_response('404 Not Found', [('Content-Type', 'text/plain')])
+        return [b'Icon not found']
+
     if path == '/manifest.json':
         manifest = {
             "name": "Arya AI Assistant",
             "short_name": "Arya AI",
             "start_url": "/",
             "display": "standalone",
-            "background_color": "#0b1220",
-            "theme_color": "#0b1220",
+            "background_color": "#080510",
+            "theme_color": "#080510",
             "icons": [
                 {
-                    "src": "https://cdn-icons-png.flaticon.com/512/4712/4712035.png",
+                    "src": "/icon.png",
                     "sizes": "512x512",
-                    "type": "image/png"
+                    "type": "image/png",
+                    "purpose": "any maskable"
                 }
             ]
         }
