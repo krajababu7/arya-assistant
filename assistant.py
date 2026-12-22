@@ -1484,27 +1484,122 @@ HTML_UI = """<!DOCTYPE html>
   }
   @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 
-  /* Live Listening Overlay */
+  /* Live Listening Overlay with 3D Neon Video Avatar */
   #voiceOverlay {
     display: none; position: fixed; inset: 0; z-index: 50;
-    background: radial-gradient(circle at center, #112b3c 0%, #090614 65%);
+    background: radial-gradient(circle at center, #1b0d33 0%, #06030d 72%);
     flex-direction: column; align-items: center; justify-content: space-between;
     padding: 40px 24px 50px;
   }
   #voiceOverlay.open { display: flex; }
-  .live-orb {
-    width: 190px; height: 190px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #e0f2fe, #38bdf8 30%, #0284c7 65%, #0f172a 100%);
-    box-shadow: 0 0 60px rgba(56,189,248,0.65), inset 0 0 30px rgba(255,255,255,0.5);
-    animation: pulseOrb 1.8s ease-in-out infinite;
+
+  .avatar-stage {
+    position: relative;
+    width: 248px;
+    height: 248px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
   }
-  @keyframes pulseOrb { 0%, 100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.09); filter: brightness(1.2); } }
-  .live-status { text-align: center; }
-  .live-status h2 { font-size: 24px; font-style: italic; font-weight: 500; color: #fff; }
-  .live-status p { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  /* 3D Rotating Neon Halo behind video */
+  .neon-halo {
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    padding: 5px;
+    background: conic-gradient(from 0deg, #a855f7, #ec4899, #38bdf8, #a855f7);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+    animation: spinHalo 4s linear infinite;
+    filter: drop-shadow(0 0 18px rgba(168,85,247,0.9));
+    transition: all 0.3s ease;
+  }
+
+  /* Soft outer 3D aura */
+  .avatar-stage::before {
+    content: "";
+    position: absolute;
+    inset: -16px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(168,85,247,0.45), rgba(56,189,248,0.22), transparent 70%);
+    filter: blur(18px);
+    z-index: 0;
+    animation: auraPulse 2.4s ease-in-out infinite;
+    transition: all 0.3s ease;
+  }
+
+  .avatar-video-wrap {
+    position: relative;
+    width: 230px;
+    height: 230px;
+    border-radius: 50%;
+    overflow: hidden;
+    z-index: 2;
+    background: #0b0714;
+    border: 3px solid rgba(255,255,255,0.2);
+    box-shadow: 0 0 35px rgba(56,189,248,0.55), inset 0 0 24px rgba(168,85,247,0.45);
+    transition: box-shadow 0.3s ease, transform 0.3s ease;
+  }
+
+  .avatar-video-wrap video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* State: LISTENING (Calm neon blue-purple) */
+  .avatar-stage.state-listening .neon-halo {
+    animation-duration: 5s;
+    background: conic-gradient(from 0deg, #38bdf8, #a855f7, #38bdf8);
+    filter: drop-shadow(0 0 16px rgba(56,189,248,0.8));
+  }
+  .avatar-stage.state-listening .avatar-video-wrap {
+    box-shadow: 0 0 32px rgba(56,189,248,0.55), 0 0 60px rgba(168,85,247,0.3);
+  }
+
+  /* State: THINKING (Fast spinning purple-pink) */
+  .avatar-stage.state-thinking .neon-halo {
+    animation-duration: 1.4s;
+    background: conic-gradient(from 0deg, #ec4899, #a855f7, #f59e0b, #ec4899);
+    filter: drop-shadow(0 0 26px rgba(236,72,153,0.95));
+  }
+  .avatar-stage.state-thinking .avatar-video-wrap {
+    box-shadow: 0 0 42px rgba(236,72,153,0.75), 0 0 75px rgba(168,85,247,0.55);
+    transform: scale(1.03);
+  }
+
+  /* State: TALKING / REPLY (Bright energetic cyan-magenta pulse) */
+  .avatar-stage.state-talking .neon-halo {
+    animation-duration: 1.8s;
+    background: conic-gradient(from 0deg, #22d3ee, #ec4899, #a855f7, #22d3ee);
+    filter: drop-shadow(0 0 32px rgba(34,211,238,1));
+  }
+  .avatar-stage.state-talking .avatar-video-wrap {
+    animation: talkGlow 0.9s ease-in-out infinite alternate;
+  }
+
+  @keyframes spinHalo { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes auraPulse { 0%, 100% { transform: scale(0.95); opacity: 0.7; } 50% { transform: scale(1.08); opacity: 1; } }
+  @keyframes talkGlow {
+    from {
+      box-shadow: 0 0 30px rgba(34,211,238,0.7), 0 0 55px rgba(168,85,247,0.55);
+      transform: scale(1.0);
+    }
+    to {
+      box-shadow: 0 0 50px rgba(236,72,153,0.95), 0 0 90px rgba(34,211,238,0.85);
+      transform: scale(1.04);
+    }
+  }
+
+  .live-status { text-align: center; padding: 0 12px; }
+  .live-status h2 { font-size: 24px; font-style: italic; font-weight: 500; color: #fff; text-shadow: 0 0 14px rgba(168,85,247,0.6); }
+  .live-status p { font-size: 13px; color: #e2e8f0; margin-top: 8px; max-height: 90px; overflow-y: auto; line-height: 1.45; }
   .live-controls { display: flex; gap: 28px; align-items: center; }
-  .lc-btn { width: 58px; height: 58px; border-radius: 50%; border: none; background: #1e293b; color: #fff; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-  .lc-btn.end { width: 68px; height: 68px; background: #ef4444; font-size: 26px; }
+  .lc-btn { width: 58px; height: 58px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.12); background: #1e293b; color: #fff; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .lc-btn.end { width: 68px; height: 68px; background: #ef4444; font-size: 26px; box-shadow: 0 0 22px rgba(239,68,68,0.55); }
 </style>
 </head>
 <body>
@@ -1621,13 +1716,20 @@ HTML_UI = """<!DOCTYPE html>
   <div class="nav-item" data-tab="settings" onclick="switchTab('settings')"><span class="ni">⚙</span>Settings</div>
 </div>
 
-<!-- LIVE VOICE OVERLAY -->
+<!-- LIVE VOICE OVERLAY (3D NEON VIDEO AVATAR) -->
 <div id="voiceOverlay">
   <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
-    <span style="font-size:22px;font-style:italic;font-weight:600;">Arya</span>
+    <span style="font-size:22px;font-style:italic;font-weight:600;color:#fff;text-shadow:0 0 12px rgba(168,85,247,0.8);">Arya</span>
     <button class="top-btn" onclick="closeVoice()">⌄</button>
   </div>
-  <div class="live-orb"></div>
+
+  <div class="avatar-stage state-listening" id="avatarStage">
+    <div class="neon-halo"></div>
+    <div class="avatar-video-wrap">
+      <video id="avatarVideo" src="/listening.mp4" autoplay loop muted playsinline></video>
+    </div>
+  </div>
+
   <div class="live-status">
     <h2 id="liveStatusText">Arya is listening...</h2>
     <p id="liveSubText">Boliye, main sun rahi hoon</p>
@@ -1635,7 +1737,7 @@ HTML_UI = """<!DOCTYPE html>
   <div class="live-controls">
     <button class="lc-btn" onclick="toggleVoice()">🔇</button>
     <button class="lc-btn end" onclick="closeVoice()">✕</button>
-    <button class="lc-btn" onclick="closeVoice()">⌄</button>
+    <button class="lc-btn" onclick="openVoice()">🎙️</button>
   </div>
 </div>
 
@@ -1648,11 +1750,23 @@ HTML_UI = """<!DOCTYPE html>
   const voiceOverlay = document.getElementById('voiceOverlay');
   const liveStatusText = document.getElementById('liveStatusText');
   const liveSubText = document.getElementById('liveSubText');
+  const avatarStage = document.getElementById('avatarStage');
+  const avatarVideo = document.getElementById('avatarVideo');
 
   let voiceEnabled = true;
   let localHistory = JSON.parse(localStorage.getItem('arya_hist') || '[]');
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
+
+  function setAvatarState(state) {
+    avatarStage.classList.remove('state-listening', 'state-thinking', 'state-talking');
+    avatarStage.classList.add('state-' + state);
+    const targetSrc = '/' + state + '.mp4';
+    if (!avatarVideo.src.endsWith(targetSrc)) {
+      avatarVideo.src = targetSrc;
+      avatarVideo.play().catch(() => {});
+    }
+  }
 
   function switchTab(tab) {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -1689,11 +1803,21 @@ HTML_UI = """<!DOCTYPE html>
   }
 
   function speakText(text) {
-    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    if (!voiceEnabled || !('speechSynthesis' in window)) {
+      setAvatarState('listening');
+      return;
+    }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'hi-IN';
     u.rate = 1.0;
+    u.onstart = () => setAvatarState('talking');
+    u.onend = () => {
+      if (voiceOverlay.classList.contains('open')) {
+        setAvatarState('listening');
+        liveStatusText.textContent = 'Arya is listening...';
+      }
+    };
     window.speechSynthesis.speak(u);
   }
 
@@ -1701,7 +1825,10 @@ HTML_UI = """<!DOCTYPE html>
     voiceEnabled = !voiceEnabled;
     document.getElementById('voiceBadge').textContent = voiceEnabled ? 'ON' : 'OFF';
     document.getElementById('voiceSub').textContent = voiceEnabled ? 'Hindi (hi-IN) · Active' : 'Muted';
-    if (!voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (!voiceEnabled && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      setAvatarState('listening');
+    }
   }
 
   document.querySelectorAll('.mode-chip').forEach(c => {
@@ -1731,6 +1858,11 @@ HTML_UI = """<!DOCTYPE html>
     if (!q) return;
     addMsg(q, 'user');
     chatInp.value = '';
+    if (voiceOverlay.classList.contains('open')) {
+      setAvatarState('thinking');
+      liveStatusText.textContent = 'Soch rahi hoon...';
+      liveSubText.textContent = q;
+    }
 
     // --- YouTube, Google, WhatsApp kholne ka shortcut ---
     const low = q.toLowerCase();
@@ -1739,12 +1871,14 @@ HTML_UI = """<!DOCTYPE html>
       const url = song ? `https://www.youtube.com/results?search_query=${encodeURIComponent(song)}` : 'https://www.youtube.com';
       const msg = song ? `YouTube par "${song}" khol rahi hoon!` : 'YouTube khol rahi hoon!';
       addMsg(msg, 'bot');
+      setAvatarState('talking');
       speakText(msg);
       window.open(url, '_blank');
       return;
     }
     if (low.includes('whatsapp') || low.includes('व्हाट्सएप')) {
       addMsg('WhatsApp khol rahi hoon!', 'bot');
+      setAvatarState('talking');
       speakText('WhatsApp khol rahi hoon!');
       window.open('https://api.whatsapp.com/send', '_blank');
       return;
@@ -1754,6 +1888,7 @@ HTML_UI = """<!DOCTYPE html>
       const url = query ? `https://www.google.com/search?q=${encodeURIComponent(query)}` : 'https://www.google.com';
       const msg = query ? `Google par "${query}" search kar rahi hoon!` : 'Google khol rahi hoon!';
       addMsg(msg, 'bot');
+      setAvatarState('talking');
       speakText(msg);
       window.open(url, '_blank');
       return;
@@ -1769,13 +1904,15 @@ HTML_UI = """<!DOCTYPE html>
       const data = await res.json();
       const reply = data.reply || 'Koi jawab nahi mila.';
       addMsg(reply, 'bot');
-      speakText(reply);
       if (voiceOverlay.classList.contains('open')) {
         liveStatusText.textContent = 'Arya';
         liveSubText.textContent = reply;
+        setAvatarState('talking');
       }
+      speakText(reply);
     } catch (err) {
       addMsg('Connection error: server se sampark nahi ho paya.', 'bot');
+      setAvatarState('listening');
     }
   }
 
@@ -1786,6 +1923,7 @@ HTML_UI = """<!DOCTYPE html>
 
   function openVoice() {
     voiceOverlay.classList.add('open');
+    setAvatarState('listening');
     liveStatusText.textContent = 'Arya is listening...';
     liveSubText.textContent = 'Boliye, main sun rahi hoon';
     if (!SpeechRec) {
@@ -1793,22 +1931,30 @@ HTML_UI = """<!DOCTYPE html>
       liveSubText.textContent = 'Chrome browser use karein';
       return;
     }
+    if (rec) { try { rec.stop(); } catch(e){} }
     rec = new SpeechRec();
     rec.lang = 'hi-IN';
     rec.interimResults = false;
     rec.onresult = (e) => {
       const txt = e.results[0][0].transcript;
+      setAvatarState('thinking');
       liveStatusText.textContent = 'Soch rahi hoon...';
       liveSubText.textContent = txt;
       sendMessage(txt);
     };
-    rec.onerror = () => { liveStatusText.textContent = 'Sunai nahi diya'; liveSubText.textContent = 'Dobara try karein'; };
+    rec.onerror = () => {
+      setAvatarState('listening');
+      liveStatusText.textContent = 'Sunai nahi diya';
+      liveSubText.textContent = 'Dobara try karein';
+    };
     rec.start();
   }
 
   function closeVoice() {
     voiceOverlay.classList.remove('open');
     if (rec) { try { rec.stop(); } catch(e){} }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    setAvatarState('listening');
   }
 </script>
 </body>
@@ -1865,6 +2011,17 @@ def app(environ, start_response):
             body = _json.dumps({'reply': f'Server error: {e}'}).encode('utf-8')
             start_response('500 Internal Server Error', [('Content-Type', 'application/json')])
             return [body]
+
+    if path in ('/listening.mp4', '/thinking.mp4', '/talking.mp4'):
+        vid_name = path.lstrip('/')
+        vid_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), vid_name)
+        if os.path.exists(vid_path):
+            with open(vid_path, 'rb') as f:
+                vid_data = f.read()
+            start_response('200 OK', [('Content-Type', 'video/mp4')])
+            return [vid_data]
+        start_response('404 Not Found', [('Content-Type', 'text/plain')])
+        return [b'Video not found']
 
     if path == '/icon.png':
         icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon.png')
