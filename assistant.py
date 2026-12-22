@@ -1731,6 +1731,35 @@ HTML_UI = """<!DOCTYPE html>
     if (!q) return;
     addMsg(q, 'user');
     chatInp.value = '';
+
+    // --- YouTube, Google, WhatsApp kholne ka shortcut ---
+    const low = q.toLowerCase();
+    if (low.includes('youtube') || low.includes('यूट्यूब')) {
+      const song = q.replace(/youtube|यूट्यूब|open|kholo|play|chalao|bajao|par|mein|me|खोलो|चलाओ|बजाओ/gi, '').trim();
+      const url = song ? `https://www.youtube.com/results?search_query=${encodeURIComponent(song)}` : 'https://www.youtube.com';
+      const msg = song ? `YouTube par "${song}" khol rahi hoon!` : 'YouTube khol rahi hoon!';
+      addMsg(msg, 'bot');
+      speakText(msg);
+      window.open(url, '_blank');
+      return;
+    }
+    if (low.includes('whatsapp') || low.includes('व्हाट्सएप')) {
+      addMsg('WhatsApp khol rahi hoon!', 'bot');
+      speakText('WhatsApp khol rahi hoon!');
+      window.open('https://api.whatsapp.com/send', '_blank');
+      return;
+    }
+    if (low.includes('google') || low.includes('गूगल') || low.includes('search')) {
+      const query = q.replace(/google|गूगल|search|open|kholo|par|mein|me|खोलो|सर्च/gi, '').trim();
+      const url = query ? `https://www.google.com/search?q=${encodeURIComponent(query)}` : 'https://www.google.com';
+      const msg = query ? `Google par "${query}" search kar rahi hoon!` : 'Google khol rahi hoon!';
+      addMsg(msg, 'bot');
+      speakText(msg);
+      window.open(url, '_blank');
+      return;
+    }
+    // ---------------------------------------------------
+
     try {
       const res = await fetch('/chat', {
         method: 'POST',
