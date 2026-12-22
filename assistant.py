@@ -1491,28 +1491,63 @@ HTML_UI = """<!DOCTYPE html>
   .dot { width: 10px; height: 10px; background: #22c55e; border-radius: 50%; }
   #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; font-size: 15px; word-wrap: break-word; }
+  HTML_UI = """<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arya AI Assistant</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+  body { background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; }
+  header { background: #1e293b; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; }
+  .title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+  .dot { width: 10px; height: 10px; background: #22c55e; border-radius: 50%; }
+  .tts-btn { background: #334155; color: #f8fafc; border: none; padding: 6px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+  .tts-btn.on { background: #2563eb; }
+  .modes { background: #1e293b; padding: 8px 12px; display: flex; gap: 6px; overflow-x: auto; border-bottom: 1px solid #334155; }
+  .mode-btn { background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 5px 12px; border-radius: 16px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .mode-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+  #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45; word-wrap: break-word; }
   .user { align-self: flex-end; background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
-  .bot { align-self: flex-start; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-bottom-left-radius: 4px; }
-  form { display: flex; padding: 10px; background: #1e293b; border-top: 1px solid #334155; gap: 8px; }
-  input { flex: 1; padding: 12px 14px; border-radius: 24px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 15px; outline: none; }
-  button { padding: 0 20px; border-radius: 24px; border: none; background: #2563eb; color: #fff; font-weight: 600; font-size: 15px; cursor: pointer; }
+  .bot { align-self: flex-start; background: #1e293b; color: #f1f5f9; border-bottom-left-radius: 4px; border: 1px solid #334155; }
+  form { display: flex; padding: 10px; gap: 8px; background: #1e293b; border-top: 1px solid #334155; align-items: center; }
+  input { flex: 1; padding: 11px 14px; border-radius: 20px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 14px; outline: none; }
+  button.icon-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: #334155; color: #fff; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  button.icon-btn.listening { background: #ef4444; animation: pulse 1s infinite; }
+  button#send { padding: 0 18px; height: 42px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
   button:disabled { opacity: 0.6; }
+  @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
 </style>
 </head>
 <body>
-  <header><div class="dot"></div>Arya AI Assistant</header>
-  <div id="chat">
-    <div class="msg bot">Namaste! Main Arya hoon. Bataiye, kya madad karoon?</div>
-  </div>
-  <form id="f">
-    <input id="inp" type="text" placeholder="Message likhein..." autocomplete="off" required />
-    <button id="btn" type="submit">Send</button>
-  </form>
+<header>
+  <div class="title"><div class="dot"></div>Arya AI Assistant</div>
+  <button id="ttsToggle" class="tts-btn on" type="button">🔊 Voice ON</button>
+</header>
+<div class="modes">
+  <button class="mode-btn active" data-mode="normal">Normal</button>
+  <button class="mode-btn" data-mode="funny">Funny</button>
+  <button class="mode-btn" data-mode="serious">Serious</button>
+  <button class="mode-btn" data-mode="girlfriend">Girlfriend</button>
+</div>
+<div id="chat">
+  <div class="msg bot">Namaste! Main Arya hoon. Bataiye, kya madad karoon?</div>
+</div>
+<form id="form">
+  <button type="button" id="micBtn" class="icon-btn" title="Bolkar message bhejein">🎤</button>
+  <input id="inp" type="text" placeholder="Message likhein ya mic dabayein..." autocomplete="off">
+  <button id="send" type="submit">Send</button>
+</form>
 <script>
   const chat = document.getElementById('chat');
-  const form = document.getElementById('f');
+  const form = document.getElementById('form');
   const inp = document.getElementById('inp');
-  const btn = document.getElementById('btn');
+  const btn = document.getElementById('send');
+  const micBtn = document.getElementById('micBtn');
+  const ttsToggle = document.getElementById('ttsToggle');
+  let voiceEnabled = true;
 
   function addMsg(text, cls) {
     const d = document.createElement('div');
@@ -1522,9 +1557,53 @@ HTML_UI = """<!DOCTYPE html>
     chat.scrollTop = chat.scrollHeight;
   }
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const q = inp.value.trim();
+  function speakText(text) {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'hi-IN';
+    u.rate = 1.0;
+    window.speechSynthesis.speak(u);
+  }
+
+  ttsToggle.addEventListener('click', () => {
+    voiceEnabled = !voiceEnabled;
+    ttsToggle.textContent = voiceEnabled ? '🔊 Voice ON' : '🔇 Voice OFF';
+    ttsToggle.classList.toggle('on', voiceEnabled);
+    if (!voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  });
+
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      const m = b.getAttribute('data-mode');
+      sendMessage(m + ' mode on karo');
+    });
+  });
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRec) {
+    const rec = new SpeechRec();
+    rec.lang = 'hi-IN';
+    rec.interimResults = false;
+    micBtn.addEventListener('click', () => {
+      micBtn.classList.add('listening');
+      rec.start();
+    });
+    rec.onresult = (e) => {
+      const text = e.results[0][0].transcript;
+      inp.value = text;
+      micBtn.classList.remove('listening');
+      sendMessage(text);
+    };
+    rec.onerror = () => micBtn.classList.remove('listening');
+    rec.onend = () => micBtn.classList.remove('listening');
+  } else {
+    micBtn.style.display = 'none';
+  }
+
+  async function sendMessage(q) {
     if (!q) return;
     addMsg(q, 'user');
     inp.value = '';
@@ -1536,31 +1615,24 @@ HTML_UI = """<!DOCTYPE html>
         body: JSON.stringify({ message: q })
       });
       const data = await res.json();
-      addMsg(data.reply || 'Koi jawab nahi mila.', 'bot');
+      const reply = data.reply || 'Koi jawab nahi mila.';
+      addMsg(reply, 'bot');
+      speakText(reply);
     } catch (err) {
-      addMsg('Connection error: server se baat nahi ho paayi.', 'bot');
+      addMsg('Connection error: server se sampark nahi ho paya.', 'bot');
     } finally {
       btn.disabled = false;
       inp.focus();
     }
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendMessage(inp.value.trim());
   });
 </script>
 </body>
 </html>"""
-
-def _arya_web_reply(msg):
-    try:
-        user_text = msg
-        prompt = msg
-        if 'ask_gemini' in globals():
-            res = ask_gemini(msg)
-            return res if res else "Jawab nahi mila."
-        if 'ask_ai' in globals():
-            res = ask_ai(msg)
-            return res if res else "Jawab nahi mila."
-        return f"Maine suna: {msg}"
-    except Exception as e:
-        return f"Error: {e}"
 def app(environ, start_response):
     path = environ.get('PATH_INFO', '/')
     method = environ.get('REQUEST_METHOD', 'GET')
