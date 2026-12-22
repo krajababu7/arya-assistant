@@ -1629,7 +1629,419 @@ HTML_UI = """<!DOCTYPE html>
   });
 </script>
 </body>
+</html>"""HTML_UI = """<!DOCTYPE html>
+<html lang="hi">
+<head>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0b0614">
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js');
+  }
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Arya AI Assistant</title>
+<style>
+  :root {
+    --bg: #080510;
+    --card: #140f24;
+    --card-border: #2a1f45;
+    --neon: #a855f7;
+    --neon2: #ec4899;
+    --cyan: #38bdf8;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+  body { background: radial-gradient(circle at top, #1d1035 0%, var(--bg) 55%); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Header */
+  header { padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; z-index: 10; }
+  .brand { text-align: center; flex: 1; }
+  .brand h1 { font-size: 20px; letter-spacing: 3px; font-weight: 800; background: linear-gradient(90deg, #fff, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .brand span { font-size: 9px; letter-spacing: 2px; color: var(--muted); display: block; margin-top: 2px; }
+  .top-btn { width: 38px; height: 38px; border-radius: 12px; background: var(--card); border: 1px solid var(--card-border); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; }
+
+  /* Views */
+  .view { display: none; flex: 1; overflow-y: auto; padding: 0 16px 90px; flex-direction: column; }
+  .view.active { display: flex; }
+
+  /* Home View */
+  .hero { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 0 10px; position: relative; }
+  .hero-badge { position: absolute; top: 8px; right: 10px; font-size: 11px; color: #e9d5ff; font-style: italic; opacity: 0.85; text-align: right; }
+  .hero-greet { position: absolute; top: 8px; left: 10px; font-size: 12px; color: #f5d0fe; font-style: italic; opacity: 0.9; }
+  .mic-ring {
+    width: 158px; height: 158px; border-radius: 50%;
+    padding: 5px;
+    background: conic-gradient(from 0deg, var(--neon), var(--neon2), var(--cyan), var(--neon));
+    box-shadow: 0 0 38px rgba(168,85,247,0.45), 0 0 18px rgba(236,72,153,0.3);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; margin: 28px 0 14px; transition: transform 0.2s;
+  }
+  .mic-ring:active { transform: scale(0.95); }
+  .mic-inner {
+    width: 100%; height: 100%; border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #24193d, #0b0714);
+    display: flex; align-items: center; justify-content: center; font-size: 50px;
+  }
+  .tap-label { font-size: 17px; font-weight: 600; color: #fff; margin-bottom: 18px; letter-spacing: 0.5px; }
+
+  .home-input { width: 100%; display: flex; align-items: center; background: var(--card); border: 1px solid var(--card-border); border-radius: 28px; padding: 6px 6px 6px 16px; margin-bottom: 18px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+  .home-input input { flex: 1; background: transparent; border: none; color: #fff; font-size: 14px; outline: none; padding: 8px 4px; }
+  .send-pill { width: 42px; height: 42px; border-radius: 50%; border: none; background: linear-gradient(135deg, var(--neon), #7c3aed); color: #fff; font-size: 17px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+  .quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
+  .q-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 16px; padding: 14px 10px; text-align: center; cursor: pointer; }
+  .q-card .q-ico { font-size: 20px; margin-bottom: 6px; }
+  .q-card .q-title { font-size: 13px; font-weight: 600; color: #fff; }
+  .q-card .q-sub { font-size: 10px; color: var(--muted); margin-top: 3px; line-height: 1.3; }
+
+  /* Chat View */
+  #chatBox { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 8px 0; overflow-y: auto; }
+  .msg { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.45; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: linear-gradient(135deg, #7c3aed, var(--neon)); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: var(--card); border: 1px solid var(--card-border); color: #f1f5f9; border-bottom-left-radius: 4px; }
+  .chat-bar { display: flex; gap: 8px; padding: 10px 0 6px; align-items: center; }
+  .chat-bar input { flex: 1; padding: 12px 16px; border-radius: 24px; background: var(--card); border: 1px solid var(--card-border); color: #fff; font-size: 14px; outline: none; }
+  .chat-bar button.mic-sm { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--card-border); background: var(--card); color: #fff; font-size: 18px; cursor: pointer; }
+
+  /* History & Settings */
+  .section-title { font-size: 11px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; margin: 14px 4px 8px; }
+  .set-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 16px; overflow: hidden; margin-bottom: 10px; }
+  .set-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.05); cursor: pointer; }
+  .set-row:last-child { border-bottom: none; }
+  .set-row .label { font-size: 14px; font-weight: 500; }
+  .set-row .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .badge { font-size: 11px; padding: 4px 10px; border-radius: 12px; background: rgba(34,197,94,0.18); color: #4ade80; border: 1px solid rgba(34,197,94,0.35); }
+  .modes-wrap { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
+  .mode-chip { padding: 7px 14px; border-radius: 18px; font-size: 12px; background: #0c0818; border: 1px solid var(--card-border); color: var(--muted); cursor: pointer; }
+  .mode-chip.active { background: linear-gradient(135deg, #7c3aed, var(--neon2)); color: #fff; border-color: transparent; }
+
+  .hist-item { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; font-size: 13px; color: #e2e8f0; }
+  .hist-item small { display: block; color: var(--muted); font-size: 10px; margin-bottom: 3px; }
+
+  /* Bottom Nav */
+  .bottom-nav {
+    position: fixed; bottom: 12px; left: 14px; right: 14px; height: 64px;
+    background: rgba(20,15,36,0.92); backdrop-filter: blur(12px);
+    border: 1px solid var(--card-border); border-radius: 32px;
+    display: flex; align-items: center; justify-content: space-around; z-index: 20;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  .nav-item { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); cursor: pointer; width: 58px; }
+  .nav-item .ni { font-size: 18px; }
+  .nav-item.active { color: #fbbf24; }
+  .orb-btn {
+    width: 58px; height: 58px; border-radius: 50%; margin-top: -28px;
+    background: radial-gradient(circle at 30% 30%, #e9d5ff, #9333ea 45%, #3b0764 100%);
+    border: 3px solid #fbbf24;
+    box-shadow: 0 0 22px rgba(168,85,247,0.85);
+    cursor: pointer; animation: float 3s ease-in-out infinite;
+  }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+  /* Live Listening Overlay */
+  #voiceOverlay {
+    display: none; position: fixed; inset: 0; z-index: 50;
+    background: radial-gradient(circle at center, #112b3c 0%, #090614 65%);
+    flex-direction: column; align-items: center; justify-content: space-between;
+    padding: 40px 24px 50px;
+  }
+  #voiceOverlay.open { display: flex; }
+  .live-orb {
+    width: 190px; height: 190px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #e0f2fe, #38bdf8 30%, #0284c7 65%, #0f172a 100%);
+    box-shadow: 0 0 60px rgba(56,189,248,0.65), inset 0 0 30px rgba(255,255,255,0.5);
+    animation: pulseOrb 1.8s ease-in-out infinite;
+  }
+  @keyframes pulseOrb { 0%, 100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.09); filter: brightness(1.2); } }
+  .live-status { text-align: center; }
+  .live-status h2 { font-size: 24px; font-style: italic; font-weight: 500; color: #fff; }
+  .live-status p { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .live-controls { display: flex; gap: 28px; align-items: center; }
+  .lc-btn { width: 58px; height: 58px; border-radius: 50%; border: none; background: #1e293b; color: #fff; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .lc-btn.end { width: 68px; height: 68px; background: #ef4444; font-size: 26px; }
+</style>
+</head>
+<body>
+
+<header>
+  <button class="top-btn" onclick="switchTab('chat')">≡</button>
+  <div class="brand">
+    <h1>ARYA AI</h1>
+    <span>YOUR AI ASSISTANT</span>
+  </div>
+  <button class="top-btn" onclick="switchTab('settings')">⚙</button>
+</header>
+
+<!-- HOME -->
+<div id="view-home" class="view active">
+  <div class="hero">
+    <div class="hero-greet">Hi, I'm Arya ♡</div>
+    <div class="hero-badge">Always Here<br>For You ♡</div>
+    <div class="mic-ring" onclick="openVoice()">
+      <div class="mic-inner">🎙️</div>
+    </div>
+    <div class="tap-label">Tap to Talk</div>
+  </div>
+
+  <div class="home-input">
+    <input id="homeInp" type="text" placeholder="Ask me anything...">
+    <button class="send-pill" onclick="sendFromHome()">➤</button>
+  </div>
+
+  <div class="quick-grid">
+    <div class="q-card" onclick="switchTab('chat')">
+      <div class="q-ico">💬</div>
+      <div class="q-title">Chat</div>
+      <div class="q-sub">Get instant answers</div>
+    </div>
+    <div class="q-card" onclick="quickPrompt('Mera ek shandaar AI image prompt likho')">
+      <div class="q-ico">🖼️</div>
+      <div class="q-title">Prompt</div>
+      <div class="q-sub">Create image ideas</div>
+    </div>
+    <div class="q-card" onclick="quickPrompt('Mujhe ek chhota motivation quote sunao')">
+      <div class="q-ico">✍️</div>
+      <div class="q-title">Write</div>
+      <div class="q-sub">Notes, code, content</div>
+    </div>
+  </div>
+</div>
+
+<!-- CHAT -->
+<div id="view-chat" class="view">
+  <div id="chatBox">
+    <div class="msg bot">Namaste Rajababu! Main Arya hoon. Bataiye, kya madad karoon?</div>
+  </div>
+  <form class="chat-bar" id="chatForm">
+    <button type="button" class="mic-sm" onclick="openVoice()">🎙️</button>
+    <input id="chatInp" type="text" placeholder="Message likhein..." autocomplete="off">
+    <button type="submit" class="send-pill" id="chatSend">➤</button>
+  </form>
+</div>
+
+<!-- HISTORY -->
+<div id="view-history" class="view">
+  <div class="section-title">Recent Chats</div>
+  <div id="histList">
+    <div class="hist-item"><small>System</small>Abhi koi nayi chat save nahi hai.</div>
+  </div>
+</div>
+
+<!-- SETTINGS -->
+<div id="view-settings" class="view">
+  <div class="section-title">Personality Mode</div>
+  <div class="set-card">
+    <div class="modes-wrap">
+      <div class="mode-chip active" data-mode="normal">Normal</div>
+      <div class="mode-chip" data-mode="funny">Funny</div>
+      <div class="mode-chip" data-mode="serious">Serious</div>
+      <div class="mode-chip" data-mode="girlfriend">Girlfriend</div>
+      <div class="mode-chip" data-mode="gutter">Gutter</div>
+    </div>
+  </div>
+
+  <div class="section-title">AI Settings</div>
+  <div class="set-card">
+    <div class="set-row" onclick="toggleVoice()">
+      <div>
+        <div class="label">Voice Reply (TTS)</div>
+        <div class="sub" id="voiceSub">Hindi (hi-IN) · Active</div>
+      </div>
+      <span class="badge" id="voiceBadge">ON</span>
+    </div>
+    <div class="set-row" onclick="clearLocalHistory()">
+      <div>
+        <div class="label">Clear Chat History</div>
+        <div class="sub">Phone par saved messages hatayein</div>
+      </div>
+      <span>›</span>
+    </div>
+    <div class="set-row">
+      <div>
+        <div class="label">Backend Status</div>
+        <div class="sub">Render Cloud · Arya PRO</div>
+      </div>
+      <span class="badge">Ready</span>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="bottom-nav">
+  <div class="nav-item active" data-tab="home" onclick="switchTab('home')"><span class="ni">🏠</span>Home</div>
+  <div class="nav-item" data-tab="chat" onclick="switchTab('chat')"><span class="ni">💬</span>Chat</div>
+  <div class="orb-btn" onclick="openVoice()"></div>
+  <div class="nav-item" data-tab="history" onclick="switchTab('history')"><span class="ni">🕘</span>History</div>
+  <div class="nav-item" data-tab="settings" onclick="switchTab('settings')"><span class="ni">⚙</span>Settings</div>
+</div>
+
+<!-- LIVE VOICE OVERLAY -->
+<div id="voiceOverlay">
+  <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+    <span style="font-size:22px;font-style:italic;font-weight:600;">Arya</span>
+    <button class="top-btn" onclick="closeVoice()">⌄</button>
+  </div>
+  <div class="live-orb"></div>
+  <div class="live-status">
+    <h2 id="liveStatusText">Arya is listening...</h2>
+    <p id="liveSubText">Boliye, main sun rahi hoon</p>
+  </div>
+  <div class="live-controls">
+    <button class="lc-btn" onclick="toggleVoice()">🔇</button>
+    <button class="lc-btn end" onclick="closeVoice()">✕</button>
+    <button class="lc-btn" onclick="closeVoice()">⌄</button>
+  </div>
+</div>
+
+<script>
+  const chatBox = document.getElementById('chatBox');
+  const chatForm = document.getElementById('chatForm');
+  const chatInp = document.getElementById('chatInp');
+  const homeInp = document.getElementById('homeInp');
+  const histList = document.getElementById('histList');
+  const voiceOverlay = document.getElementById('voiceOverlay');
+  const liveStatusText = document.getElementById('liveStatusText');
+  const liveSubText = document.getElementById('liveSubText');
+
+  let voiceEnabled = true;
+  let localHistory = JSON.parse(localStorage.getItem('arya_hist') || '[]');
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+
+  function switchTab(tab) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + tab).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
+    if (tab === 'history') renderHistory();
+  }
+
+  function addMsg(text, cls) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + cls;
+    d.textContent = text;
+    chatBox.appendChild(d);
+    chatBox.scrollTop = chatBox.scrollHeight;
+    localHistory.push({ role: cls === 'user' ? 'Rajababu' : 'Arya', text });
+    if (localHistory.length > 40) localHistory = localHistory.slice(-40);
+    localStorage.setItem('arya_hist', JSON.stringify(localHistory));
+  }
+
+  function renderHistory() {
+    if (!localHistory.length) {
+      histList.innerHTML = '<div class="hist-item"><small>System</small>Abhi koi nayi chat save nahi hai.</div>';
+      return;
+    }
+    histList.innerHTML = localHistory.slice().reverse().map(h =>
+      `<div class="hist-item"><small>${h.role}</small>${h.text}</div>`
+    ).join('');
+  }
+
+  function clearLocalHistory() {
+    localHistory = [];
+    localStorage.removeItem('arya_hist');
+    renderHistory();
+  }
+
+  function speakText(text) {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'hi-IN';
+    u.rate = 1.0;
+    window.speechSynthesis.speak(u);
+  }
+
+  function toggleVoice() {
+    voiceEnabled = !voiceEnabled;
+    document.getElementById('voiceBadge').textContent = voiceEnabled ? 'ON' : 'OFF';
+    document.getElementById('voiceSub').textContent = voiceEnabled ? 'Hindi (hi-IN) · Active' : 'Muted';
+    if (!voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  }
+
+  document.querySelectorAll('.mode-chip').forEach(c => {
+    c.addEventListener('click', () => {
+      document.querySelectorAll('.mode-chip').forEach(x => x.classList.remove('active'));
+      c.classList.add('active');
+      sendMessage(c.dataset.mode + ' mode on karo');
+    });
+  });
+
+  function sendFromHome() {
+    const q = homeInp.value.trim();
+    if (!q) return;
+    homeInp.value = '';
+    switchTab('chat');
+    sendMessage(q);
+  }
+
+  function quickPrompt(q) {
+    switchTab('chat');
+    sendMessage(q);
+  }
+
+  homeInp.addEventListener('keydown', e => { if (e.key === 'Enter') sendFromHome(); });
+
+  async function sendMessage(q) {
+    if (!q) return;
+    addMsg(q, 'user');
+    chatInp.value = '';
+    try {
+      const res = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: q })
+      });
+      const data = await res.json();
+      const reply = data.reply || 'Koi jawab nahi mila.';
+      addMsg(reply, 'bot');
+      speakText(reply);
+      if (voiceOverlay.classList.contains('open')) {
+        liveStatusText.textContent = 'Arya';
+        liveSubText.textContent = reply;
+      }
+    } catch (err) {
+      addMsg('Connection error: server se sampark nahi ho paya.', 'bot');
+    }
+  }
+
+  chatForm.addEventListener('submit', e => {
+    e.preventDefault();
+    sendMessage(chatInp.value.trim());
+  });
+
+  function openVoice() {
+    voiceOverlay.classList.add('open');
+    liveStatusText.textContent = 'Arya is listening...';
+    liveSubText.textContent = 'Boliye, main sun rahi hoon';
+    if (!SpeechRec) {
+      liveStatusText.textContent = 'Mic unsupported';
+      liveSubText.textContent = 'Chrome browser use karein';
+      return;
+    }
+    rec = new SpeechRec();
+    rec.lang = 'hi-IN';
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      const txt = e.results[0][0].transcript;
+      liveStatusText.textContent = 'Soch rahi hoon...';
+      liveSubText.textContent = txt;
+      sendMessage(txt);
+    };
+    rec.onerror = () => { liveStatusText.textContent = 'Sunai nahi diya'; liveSubText.textContent = 'Dobara try karein'; };
+    rec.start();
+  }
+
+  function closeVoice() {
+    voiceOverlay.classList.remove('open');
+    if (rec) { try { rec.stop(); } catch(e){} }
+  }
+</script>
+</body>
 </html>"""
+
 def _arya_web_reply(msg):
     global current_mode
     low = msg.lower().strip()
