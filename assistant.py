@@ -1629,7 +1629,7 @@ HTML_UI = """<!DOCTYPE html>
   });
 </script>
 </body>
-</html>"""HTML_UI = """<!DOCTYPE html>
+HTML_UI = """<!DOCTYPE html>
 <html lang="hi">
 <head>
 <link rel="manifest" href="/manifest.json">
