@@ -1483,6 +1483,14 @@ import json as _json
 HTML_UI = """<!DOCTYPE html>
 <html lang="hi">
 <head>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0b1220">
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js');
+  }
+</script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Arya AI Assistant</title>
@@ -1673,6 +1681,31 @@ def app(environ, start_response):
             body = _json.dumps({'reply': f'Server error: {e}'}).encode('utf-8')
             start_response('500 Internal Server Error', [('Content-Type', 'application/json')])
             return [body]
+                if path == '/manifest.json':
+        manifest = {
+            "name": "Arya AI Assistant",
+            "short_name": "Arya AI",
+            "start_url": "/",
+            "display": "standalone",
+            "background_color": "#0b1220",
+            "theme_color": "#0b1220",
+            "icons": [
+                {
+                    "src": "https://cdn-icons-png.flaticon.com/512/4712/4712035.png",
+                    "sizes": "512x512",
+                    "type": "image/png"
+                }
+            ]
+        }
+        body = _json.dumps(manifest).encode('utf-8')
+        start_response('200 OK', [('Content-Type', 'application/manifest+json')])
+        return [body]
+
+    if path == '/sw.js':
+        sw = "self.addEventListener('fetch', function(e) {});"
+        start_response('200 OK', [('Content-Type', 'application/javascript')])
+        return [sw.encode('utf-8')]
+
             body = _json.dumps({'reply': reply}).encode('utf-8')
             start_response('200 OK', [('Content-Type', 'application/json')])
             return [body]
