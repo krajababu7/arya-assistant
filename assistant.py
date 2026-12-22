@@ -1705,8 +1705,6 @@ def app(environ, start_response):
         sw = "self.addEventListener('fetch', function(e) {});"
         start_response('200 OK', [('Content-Type', 'application/javascript')])
         return [sw.encode('utf-8')]
-
-        return [sw.encode('utf-8')]
 body = _json.dumps({'reply': reply}).encode('utf-8')
             start_response('200 OK', [('Content-Type', 'application/json')])
             return [body]
