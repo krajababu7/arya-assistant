@@ -6,14 +6,12 @@ import asyncio
 import datetime
 import json
 import os
-import re
 import subprocess
 import threading
 import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-import os
 from google import genai
 
 # Render ke environment variable se key uthana (dono formats support karega)
@@ -59,6 +57,7 @@ def save_memory(history):
         pass
 
 chat_history = load_memory()
+
 def speak(text):
     print(f"Arya ({current_mode}): {text}")
     if os.environ.get("RENDER"):
@@ -70,7 +69,6 @@ def speak(text):
 
 def listen(active=False):
     try:
-
         prompt = f"Sun rahi hoon [{current_mode}]... (Boliye)" if active else "Sleep mode... ('Arya' bolkar jagayein)"
         print(prompt)
         result = subprocess.run(
@@ -124,7 +122,8 @@ def stop_background_music(silent=False):
         speak("Background gaana rok diya, Rajababu.")
     else:
         subprocess.run(["pkill", "-f", "mpv --no-video"])
-        if not silent: speak("Koi background gaana nahi chal raha tha.")
+        if not silent:
+            speak("Koi background gaana nahi chal raha tha.")
 
 def play_background_music(query):
     global music_process
@@ -185,35 +184,21 @@ def handle_wifi_info():
 
 def handle_good_morning():
     now = datetime.datetime.now()
-    date_str = now.strftime("%d %B %Y, %A")
-    time_str = now.strftime("%I:%M %p")
-    brief = f"Good morning Rajababu! Aaj {date_str} hai aur abhi {time_str} ho rahe hain. "
-
+    dt_str = now.strftime("%A, %d %B %Y")
+    tm_str = now.strftime("%I:%M %p")
+    speak(f"Good morning Rajababu! Aaj {dt_str} hai aur abhi {tm_str} baj rahe hain.")
     try:
-        res = subprocess.run(["termux-battery-status"], capture_output=True, text=True, timeout=5)
-        pct = json.loads(res.stdout).get("percentage", "?")
-        brief += f"Aapki battery {pct} percent hai. "
+        bat_out = subprocess.run(["termux-battery-status"], capture_output=True, text=True, timeout=5).stdout
+        bat = json.loads(bat_out) if bat_out.strip() else {}
+        if "percentage" in bat:
+            speak(f"Aapke phone ki battery {bat['percentage']} percent hai.")
     except Exception:
         pass
-
-    try:
-        req = urllib.request.Request("https://wttr.in/?format=%C+%t", headers={"User-Agent": "curl/7.68.0"})
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            brief += f"Bahar ka mausam hai {resp.read().decode('utf-8').strip()}. "
-    except Exception:
-        pass
-
-    try:
-        with urllib.request.urlopen("https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi", timeout=8) as resp:
-            root = ET.fromstring(resp.read())
-        items = root.findall(".//item")[:3]
-        headlines = [item.find("title").text.split(" - ")[0] for item in items if item.find("title") is not None]
-        if headlines:
-            brief += "Top 3 khabrein hain: " + ". ".join(headlines)
-    except Exception:
-        pass
-
-    speak(brief)
+    if "handle_weather" in globals():
+        handle_weather()
+    if "REMINDERS" in globals() and REMINDERS:
+        speak(f"Aapke {len(REMINDERS)} reminders set hain.")
+    handle_news(limit=3)
 
 def handle_call(query):
     digits = "".join(re.findall(r"\d+", query))
@@ -239,9 +224,7 @@ def handle_call(query):
         print(f"Call error: {e}")
         speak("Contacts access karne mein dikkat aayi.")
 
-
 def handle_send_sms(query):
-    # Example: "9876543210 ko sms bhejo main aa raha hoon"
     digits = "".join(re.findall(r"\d+", query))
     if len(digits) >= 10:
         num = digits[:10]
@@ -396,88 +379,69 @@ def handle_brightness(low):
         print(f"Brightness error: {e}")
         speak("Brightness change karne mein error aaya.")
 
-def handle_expense(query, low):
-    if any(w in low for w in ["total","kitna hua","hisab batao","kharcha batao","summary","dikhao"]):
-        if not os.path.exists(EXPENSE_FILE):
-            speak("Abhi koi kharcha save nahi hai, Rajababu."); return
-        t,ls=0,[]
-        for l in open(EXPENSE_FILE,encoding="utf-8"):
-            l=l.strip()
-            if l:
-                ls.append(l); m=re.search(r"(\d+)",l.split("|")[-1])
-                if m: t+=int(m.group(1))
-        speak(f"Total kharcha {t} rupaye hai. Aakhiri entry: {ls[-1] if ls else None}.")
-    else:
-        ns=re.findall(r"\d+",query)
-        if not ns: speak("Kitne rupaye ka kharcha likhna hai?"); return
-        amt=int(ns[0])
-        it=re.sub(r"\d+","",clean_query(query,["rupaye","rupees","rs","kharcha","hisab","likho","add","jodo","ke","ka","रुपये","खर्चा","हिसाब"])).strip() or "Other"
-        open(EXPENSE_FILE,"a",encoding="utf-8").write(f"[{datetime.datetime.now().strftime("%d-%m %I:%M %p")}] {it} | {amt}\n")
-        speak(f"Hisab mein {amt} rupaye ({it}) likh liya, Rajababu.")
-
-
 def get_budget():
     if os.path.exists(BUDGET_FILE):
         try:
-            return int(open(BUDGET_FILE,encoding="utf-8").read().strip())
+            return int(open(BUDGET_FILE, encoding="utf-8").read().strip())
         except Exception:
             pass
     return 0
 
 def handle_budget(query):
-    ns=re.findall(r"\d+",query)
+    ns = re.findall(r"\d+", query)
     if not ns:
-        b=get_budget()
+        b = get_budget()
         speak(f"Abhi aapka budget {b} rupaye set hai, Rajababu." if b else "Abhi koi budget set nahi hai.")
         return
-    amt=int(ns[0])
-    open(BUDGET_FILE,"w",encoding="utf-8").write(str(amt))
+    amt = int(ns[0])
+    open(BUDGET_FILE, "w", encoding="utf-8").write(str(amt))
     speak(f"Monthly budget {amt} rupaye set kar diya, Rajababu.")
 
 def get_total_expense():
     if not os.path.exists(EXPENSE_FILE):
         return 0
-    t=0
-    for l in open(EXPENSE_FILE,encoding="utf-8"):
-        l=l.strip()
+    t = 0
+    for l in open(EXPENSE_FILE, encoding="utf-8"):
+        l = l.strip()
         if l:
-            m=re.search(r"(\d+)",l.split("|")[-1])
-            if m: t+=int(m.group(1))
+            m = re.search(r"(\d+)", l.split("|")[-1])
+            if m:
+                t += int(m.group(1))
     return t
 
 def launch_app(low):
-    apps={
-        "camera":"com.android.camera",
-        "कैमरा":"com.android.camera",
-        "settings":"com.android.settings",
-        "सेटिंग":"com.android.settings",
-        "calculator":"com.google.android.calculator",
-        "कैलकुलेटर":"com.google.android.calculator",
-        "gallery":"com.google.android.apps.photos",
-        "गैलरी":"com.google.android.apps.photos",
-        "free fire":"com.dts.freefireth",
-        "freefire":"com.dts.freefireth",
-        "फ्री फायर":"com.dts.freefireth"
+    apps = {
+        "camera": "com.android.camera",
+        "कैमरा": "com.android.camera",
+        "settings": "com.android.settings",
+        "सेटिंग": "com.android.settings",
+        "calculator": "com.google.android.calculator",
+        "कैलकुलेटर": "com.google.android.calculator",
+        "gallery": "com.google.android.apps.photos",
+        "गैलरी": "com.google.android.apps.photos",
+        "free fire": "com.dts.freefireth",
+        "freefire": "com.dts.freefireth",
+        "फ्री फायर": "com.dts.freefireth"
     }
-    for k,pkg in apps.items():
+    for k, pkg in apps.items():
         if k in low:
             speak(f"{k} khol rahi hoon.")
-            subprocess.run(["monkey","-p",pkg,"-c","android.intent.category.LAUNCHER","1"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            subprocess.run(["monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return True
     return False
 
 def handle_volume_step(low):
     try:
-        res=subprocess.run(["termux-volume"],capture_output=True,text=True,timeout=5)
-        data=json.loads(res.stdout)
-        cur=next((x["volume"] for x in data if x.get("stream")=="music"),8)
-        if any(w in low for w in ["badha","zyada","up","tez","ऊपर","बढ़ा"]):
-            nv=min(15,cur+2)
-            subprocess.run(["termux-volume","music",str(nv)])
+        res = subprocess.run(["termux-volume"], capture_output=True, text=True, timeout=5)
+        data = json.loads(res.stdout)
+        cur = next((x["volume"] for x in data if x.get("stream") == "music"), 8)
+        if any(w in low for w in ["badha", "zyada", "up", "tez", "ऊपर", "बढ़ा"]):
+            nv = min(15, cur + 2)
+            subprocess.run(["termux-volume", "music", str(nv)])
             speak(f"Volume badha kar {nv} kar diya.")
-        elif any(w in low for w in ["kam","down","dheere","कम","नीचे"]):
-            nv=max(0,cur-2)
-            subprocess.run(["termux-volume","music",str(nv)])
+        elif any(w in low for w in ["kam", "down", "dheere", "कम", "नीचे"]):
+            nv = max(0, cur - 2)
+            subprocess.run(["termux-volume", "music", str(nv)])
             speak(f"Volume kam kar ke {nv} kar diya.")
         else:
             return False
@@ -488,53 +452,51 @@ def handle_volume_step(low):
 def telegram_loop():
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return
-    offset=0
+    offset = 0
     while True:
         try:
-            url=f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/getUpdates?offset={offset}&timeout=10"
-            data=json.loads(urllib.request.urlopen(url,timeout=15).read().decode())
-            for u in data.get("result",[]):
-                offset=u["update_id"]+1
-                msg=u.get("message",{})
-                if str(msg.get("chat",{}).get("id"))!=str(TELEGRAM_CHAT_ID):
+            url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/getUpdates?offset={offset}&timeout=10"
+            data = json.loads(urllib.request.urlopen(url, timeout=15).read().decode())
+            for u in data.get("result", []):
+                offset = u["update_id"] + 1
+                msg = u.get("message", {})
+                if str(msg.get("chat", {}).get("id")) != str(TELEGRAM_CHAT_ID):
                     continue
-                txt=msg.get("text","").strip()
+                txt = msg.get("text", "").strip()
                 def send_tg(reply):
-                    ru=f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage?chat_id={TELEGRAM_CHAT_ID}&text={urllib.parse.quote(reply)}"
-                    urllib.request.urlopen(ru,timeout=10)
-                if txt=="/battery":
-                    r=json.loads(subprocess.run(["termux-battery-status"],capture_output=True,text=True).stdout)
-                    send_tg(f"Battery: {r.get("percentage")}% ({r.get("status")})")
-                elif txt=="/location":
-                    r=json.loads(subprocess.run(["termux-location"],capture_output=True,text=True,timeout=15).stdout)
-                    send_tg(f"https://www.google.com/maps?q={r.get("latitude")},{r.get("longitude")}")
+                    ru = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage?chat_id={TELEGRAM_CHAT_ID}&text={urllib.parse.quote(reply)}"
+                    urllib.request.urlopen(ru, timeout=10)
+                if txt == "/battery":
+                    r = json.loads(subprocess.run(["termux-battery-status"], capture_output=True, text=True).stdout)
+                    send_tg(f"Battery: {r.get('percentage')}% ({r.get('status')})")
+                elif txt == "/location":
+                    r = json.loads(subprocess.run(["termux-location"], capture_output=True, text=True, timeout=15).stdout)
+                    send_tg(f"https://www.google.com/maps?q={r.get('latitude')},{r.get('longitude')}")
                 elif txt.startswith("/say "):
                     speak(txt[5:])
                     send_tg("Bol diya!")
-                elif txt=="/photo":
-                    fn=os.path.expanduser(f"~/arya_tg_{int(time.time())}.jpg")
-                    subprocess.run(["termux-camera-photo","-c","0",fn],timeout=10)
+                elif txt == "/photo":
+                    fn = os.path.expanduser(f"~/arya_tg_{int(time.time())}.jpg")
+                    subprocess.run(["termux-camera-photo", "-c", "0", fn], timeout=10)
                     if os.path.exists(fn):
-                        subprocess.run(["curl","-s","-X","POST",f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto","-F",f"chat_id={TELEGRAM_CHAT_ID}","-F",f"photo=@{fn}"],stdout=subprocess.DEVNULL)
+                        subprocess.run(["curl", "-s", "-X", "POST", f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto", "-F", f"chat_id={TELEGRAM_CHAT_ID}", "-F", f"photo=@{fn}"], stdout=subprocess.DEVNULL)
                         os.remove(fn)
                     else:
                         send_tg("Photo lene mein dikkat aayi.")
-                elif txt=="/backup":
+                elif txt == "/backup":
                     send_telegram_backup()
                     send_tg("Backup files bhej di gayi!")
-                elif txt=="/alarm":
-                    subprocess.run(["termux-volume","music","15"])
-                    fn=os.path.expanduser(f"~/arya_intruder_{int(time.time())}.jpg")
-                    subprocess.run(["termux-camera-photo","-c","1",fn],timeout=10)
+                elif txt == "/alarm":
+                    subprocess.run(["termux-volume", "music", "15"])
+                    fn = os.path.expanduser(f"~/arya_intruder_{int(time.time())}.jpg")
+                    subprocess.run(["termux-camera-photo", "-c", "1", fn], timeout=10)
                     speak("Alert! Security alarm baj raha hai!")
                     if os.path.exists(fn):
-                        subprocess.run(["curl","-s","-X","POST",f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto","-F",f"chat_id={TELEGRAM_CHAT_ID}","-F",f"photo=@{fn}"],stdout=subprocess.DEVNULL)
+                        subprocess.run(["curl", "-s", "-X", "POST", f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto", "-F", f"chat_id={TELEGRAM_CHAT_ID}", "-F", f"photo=@{fn}"], stdout=subprocess.DEVNULL)
                         os.remove(fn)
                     send_tg("Alarm trigger hua aur front photo bhej di gayi!")
         except Exception:
             time.sleep(5)
-
-
 
 def load_facts():
     if os.path.exists(FACTS_FILE):
@@ -594,7 +556,7 @@ def handle_whatsapp(query):
     num = "91" + digits[-10:]
     msg = re.sub(r".*(whatsapp|मैसेज|message|bhejo|karo)", "", query, flags=re.IGNORECASE).strip(" ,.:-")
     url = f"https://wa.me/{num}?text={urllib.parse.quote(msg)}"
-    speak(f"WhatsApp chat khol rahi hoon.")
+    speak("WhatsApp chat khol rahi hoon.")
     subprocess.run(["termux-open-url", url])
 
 def check_internet():
@@ -605,7 +567,6 @@ def check_internet():
         speak(f"Internet sahi chal raha hai, ping lagbhag {ms} milliseconds hai.")
     except Exception:
         speak("Internet connect nahi ho pa raha hai, Rajababu.")
-
 
 def handle_morning_briefing():
     now = datetime.datetime.now()
@@ -650,7 +611,6 @@ def handle_diary(query, low):
     return False
 
 def handle_quick_math(query):
-    # Basic voice math like "1500 ka 18 percent" or "25 + 40"
     m_pct = re.search(r"(\d+(?:\.\d+)?)\s*(?:ka|of)\s*(\d+(?:\.\d+)?)\s*(?:percent|%)", query, flags=re.IGNORECASE)
     if m_pct:
         base, pct = float(m_pct.group(1)), float(m_pct.group(2))
@@ -660,11 +620,16 @@ def handle_quick_math(query):
     m_expr = re.search(r"(\d+(?:\.\d+)?)\s*([+\-*/x×])\s*(\d+(?:\.\d+)?)", query)
     if m_expr:
         a, op, b = float(m_expr.group(1)), m_expr.group(2), float(m_expr.group(3))
-        if op in ("x", "×", "*"): ans = a * b
-        elif op == "+": ans = a + b
-        elif op == "-": ans = a - b
-        elif op == "/": ans = a / b if b != 0 else 0
-        else: return False
+        if op in ("x", "×", "*"):
+            ans = a * b
+        elif op == "+":
+            ans = a + b
+        elif op == "-":
+            ans = a - b
+        elif op == "/":
+            ans = a / b if b != 0 else 0
+        else:
+            return False
         speak(f"Iska jawab {ans:g} hai.")
         return True
     return False
@@ -676,7 +641,6 @@ def send_arya_notification():
         "--title", "Arya PRO Active",
         "--content", "Background mein ready hoon, Rajababu!"
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
 
 def handle_phone_health():
     try:
@@ -752,7 +716,6 @@ def charging_monitor():
         except Exception:
             pass
         time.sleep(45)
-
 
 LOGS_DIR = os.path.expanduser("~/arya_logs")
 os.makedirs(LOGS_DIR, exist_ok=True)
@@ -830,7 +793,6 @@ def handle_offline_fallback(low):
         return True
     return False
 
-
 def handle_weather():
     speak("Mausam check kar rahi hoon.")
     try:
@@ -875,7 +837,6 @@ def handle_youtube_play(query):
     url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(song)}"
     subprocess.run(["termux-open-url", url])
 
-
 ARYA_PIN = "1234"  # Aap ise apni pasand ke number se badal sakte hain
 
 def verify_pin(query):
@@ -883,7 +844,6 @@ def verify_pin(query):
         return True
     speak("Security check: Kripya apna PIN boliye.")
     try:
-        # Listen once for PIN if available
         if "listen" in globals():
             ans = listen()
             if ans and ARYA_PIN in ans:
@@ -919,7 +879,6 @@ def handle_sms_reader(otp_only=False):
         print(f"SMS error: {e}")
         speak("SMS padhne mein dikkat aayi. Termux:API SMS permission check karein.")
 
-
 def vibrate(ms=80):
     try:
         subprocess.run(["termux-vibrate", "-d", str(ms)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -932,7 +891,6 @@ def nightly_summary_monitor():
         try:
             now = datetime.datetime.now()
             today = now.strftime("%Y-%m-%d")
-            # Raat 10:00 PM (22:00) par automatic Telegram report
             if now.hour == 22 and now.minute == 0 and last_sent_date != today:
                 total = get_total_expense() if "get_total_expense" in globals() else 0
                 budget = 0
@@ -963,11 +921,9 @@ def nightly_summary_monitor():
             pass
         time.sleep(30)
 
-
 def ask_backup_ai(prompt):
     groq_key = os.environ.get("GROQ_API_KEY", "")
     or_key = os.environ.get("OPENROUTER_API_KEY", "")
-    # 1. Try Groq first (ultra fast)
     if groq_key:
         try:
             req = urllib.request.Request(
@@ -986,7 +942,6 @@ def ask_backup_ai(prompt):
             return res["choices"][0]["message"]["content"].strip()
         except Exception as e:
             print("Groq fallback error:", e)
-    # 2. Try OpenRouter next
     if or_key:
         try:
             req = urllib.request.Request(
@@ -1006,7 +961,6 @@ def ask_backup_ai(prompt):
         except Exception as e:
             print("OpenRouter fallback error:", e)
     return None
-
 
 def send_code_backup_telegram():
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
@@ -1031,7 +985,6 @@ def send_code_backup_telegram():
         print("Backup exception:", e)
         speak("Backup send karne mein error aaya.")
 
-
 def handle_news(limit=3):
     speak("Aaj ki taaza khabrein nikaal rahi hoon.")
     try:
@@ -1042,7 +995,6 @@ def handle_news(limit=3):
         titles = []
         for item in root.findall("./channel/item")[:limit]:
             t = item.findtext("title", "")
-            # Source name hata kar sirf clean headline rakhein
             if " - " in t:
                 t = t.rsplit(" - ", 1)[0]
             if t:
@@ -1055,40 +1007,13 @@ def handle_news(limit=3):
         print("News RSS error:", e)
         speak("News check karne mein thodi dikkat aayi.")
 
-def handle_good_morning():
-    now = datetime.datetime.now()
-    dt_str = now.strftime("%A, %d %B %Y")
-    tm_str = now.strftime("%I:%M %p")
-    speak(f"Good morning Rajababu! Aaj {dt_str} hai aur abhi {tm_str} baj rahe hain.")
-    # Battery status
-    try:
-        bat_out = subprocess.run(["termux-battery-status"], capture_output=True, text=True, timeout=5).stdout
-        bat = json.loads(bat_out) if bat_out.strip() else {}
-        if "percentage" in bat:
-            speak(f"Aapke phone ki battery {bat['percentage']} percent hai.")
-    except Exception:
-        pass
-    # Weather briefing
-    if "handle_weather" in globals():
-        handle_weather()
-    # Reminders count
-    if "REMINDERS" in globals() and REMINDERS:
-        speak(f"Aapke {len(REMINDERS)} reminders set hain.")
-    # Top 3 Live News
-    handle_news(limit=3)
-
-
 def sync_expense_to_supabase(item, amount):
-    import os, json, urllib.request, datetime
     url = os.environ.get("SUPABASE_URL")
     key = os.environ.get("SUPABASE_KEY")
     if not url or not key:
         return False
     try:
-        payload = {
-            "item": item,
-            "amount": amount
-        }
+        payload = {"item": item, "amount": amount}
         headers = {
             "apikey": key,
             "Authorization": f"Bearer {key}",
@@ -1168,42 +1093,6 @@ def reminder_monitor():
                 speak(f"Rajababu! Reminder hai: {item[1]}")
                 REMINDERS.remove(item)
         time.sleep(30)
-
-def handle_hisab_report():
-    total = get_total_expense()
-    budget = get_budget()
-    rem = budget - total if budget > 0 else 0
-    msg = f"Hisab Report: Total kharcha {total} rupaye hai."
-    if budget > 0:
-        msg += f" Budget {budget} mein se {rem} rupaye bache hain."
-    speak(msg)
-    if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID:
-        try:
-            ru = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage?chat_id={TELEGRAM_CHAT_ID}&text={urllib.parse.quote(msg)}"
-            urllib.request.urlopen(ru, timeout=8)
-        except Exception:
-            pass
-
-def handle_notes(query, low):
-    if any(w in low for w in ["padho", "sunao", "batao", "read", "show", "kya hai"]):
-        if not os.path.exists(NOTES_FILE):
-            speak("Abhi koi note save nahi hai, Rajababu.")
-            return
-        with open(NOTES_FILE, "r", encoding="utf-8") as f:
-            content = f.read().strip()
-        if not content:
-            speak("Notes file khali hai.")
-        else:
-            speak("Aapke aakhiri notes hain: " + ". ".join(content.splitlines()[-3:]))
-    else:
-        note_text = clean_query(query)
-        if not note_text:
-            speak("Kya note save karun, Rajababu?")
-            return
-        stamp = datetime.datetime.now().strftime("%d-%m %I:%M %p")
-        with open(NOTES_FILE, "a", encoding="utf-8") as f:
-            f.write(f"[{stamp}] {note_text}\n")
-        speak(f"Note save kar liya: {note_text}")
 
 def handle_clipboard(low):
     try:
@@ -1381,7 +1270,7 @@ def main():
             # 16. News
             elif any(w in low for w in ["news", "khabar", "समाचार", "headlines"]):
                 get_news()
-            elif any(w in low for w in ["hisab","kharcha","rupaye","rupees","expense","हिसाब","खर्चा","रुपये"]):
+            elif any(w in low for w in ["hisab", "kharcha", "rupaye", "rupees", "expense", "हिसाब", "खर्चा", "रुपये"]):
                 handle_expense(user_text, low)
             # 17. Notes
             elif any(w in low for w in ["note", "नोट", "yaad rakhna", "remember"]):
@@ -1429,7 +1318,6 @@ def main():
     finally:
         stop_background_music(silent=True)
         subprocess.run(["termux-wake-unlock"])
-
 
 # --- ARYA CLOUD OVERRIDES ---
 def handle_hisab_report():
@@ -1479,156 +1367,9 @@ def handle_notes(user_text, low):
 
 if __name__ == "__main__":
     main()
+
 import json as _json
-HTML_UI = """<!DOCTYPE html>
-<html lang="hi">
-<head>
-<link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#0b1220">
-<script>
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js');
-  }
-</script>
 
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Arya AI Assistant</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
-  body { background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; }
-  header { background: #1e293b; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; }
-  .title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
-  .dot { width: 10px; height: 10px; background: #22c55e; border-radius: 50%; }
-  .tts-btn { background: #334155; color: #f8fafc; border: none; padding: 6px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; }
-  .tts-btn.on { background: #2563eb; }
-  .modes { background: #1e293b; padding: 8px 12px; display: flex; gap: 6px; overflow-x: auto; border-bottom: 1px solid #334155; }
-  .mode-btn { background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 5px 12px; border-radius: 16px; font-size: 12px; cursor: pointer; white-space: nowrap; }
-  .mode-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-  #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45; word-wrap: break-word; }
-  .user { align-self: flex-end; background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
-  .bot { align-self: flex-start; background: #1e293b; color: #f1f5f9; border-bottom-left-radius: 4px; border: 1px solid #334155; }
-  form { display: flex; padding: 10px; gap: 8px; background: #1e293b; border-top: 1px solid #334155; align-items: center; }
-  input { flex: 1; padding: 11px 14px; border-radius: 20px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 14px; outline: none; }
-  button.icon-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: #334155; color: #fff; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-  button.icon-btn.listening { background: #ef4444; animation: pulse 1s infinite; }
-  button#send { padding: 0 18px; height: 42px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
-  button:disabled { opacity: 0.6; }
-  @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
-</style>
-</head>
-<body>
-<header>
-  <div class="title"><div class="dot"></div>Arya AI Assistant</div>
-  <button id="ttsToggle" class="tts-btn on" type="button">🔊 Voice ON</button>
-</header>
-<div class="modes">
-  <button class="mode-btn active" data-mode="normal">Normal</button>
-  <button class="mode-btn" data-mode="funny">Funny</button>
-  <button class="mode-btn" data-mode="serious">Serious</button>
-  <button class="mode-btn" data-mode="girlfriend">Girlfriend</button>
-</div>
-<div id="chat">
-  <div class="msg bot">Namaste! Main Arya hoon. Bataiye, kya madad karoon?</div>
-</div>
-<form id="form">
-  <button type="button" id="micBtn" class="icon-btn" title="Bolkar message bhejein">🎤</button>
-  <input id="inp" type="text" placeholder="Message likhein ya mic dabayein..." autocomplete="off">
-  <button id="send" type="submit">Send</button>
-</form>
-<script>
-  const chat = document.getElementById('chat');
-  const form = document.getElementById('form');
-  const inp = document.getElementById('inp');
-  const btn = document.getElementById('send');
-  const micBtn = document.getElementById('micBtn');
-  const ttsToggle = document.getElementById('ttsToggle');
-  let voiceEnabled = true;
-
-  function addMsg(text, cls) {
-    const d = document.createElement('div');
-    d.className = 'msg ' + cls;
-    d.textContent = text;
-    chat.appendChild(d);
-    chat.scrollTop = chat.scrollHeight;
-  }
-
-  function speakText(text) {
-    if (!voiceEnabled || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'hi-IN';
-    u.rate = 1.0;
-    window.speechSynthesis.speak(u);
-  }
-
-  ttsToggle.addEventListener('click', () => {
-    voiceEnabled = !voiceEnabled;
-    ttsToggle.textContent = voiceEnabled ? '🔊 Voice ON' : '🔇 Voice OFF';
-    ttsToggle.classList.toggle('on', voiceEnabled);
-    if (!voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-  });
-
-  document.querySelectorAll('.mode-btn').forEach(b => {
-    b.addEventListener('click', () => {
-      document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-      const m = b.getAttribute('data-mode');
-      sendMessage(m + ' mode on karo');
-    });
-  });
-
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (SpeechRec) {
-    const rec = new SpeechRec();
-    rec.lang = 'hi-IN';
-    rec.interimResults = false;
-    micBtn.addEventListener('click', () => {
-      micBtn.classList.add('listening');
-      rec.start();
-    });
-    rec.onresult = (e) => {
-      const text = e.results[0][0].transcript;
-      inp.value = text;
-      micBtn.classList.remove('listening');
-      sendMessage(text);
-    };
-    rec.onerror = () => micBtn.classList.remove('listening');
-    rec.onend = () => micBtn.classList.remove('listening');
-  } else {
-    micBtn.style.display = 'none';
-  }
-
-  async function sendMessage(q) {
-    if (!q) return;
-    addMsg(q, 'user');
-    inp.value = '';
-    btn.disabled = true;
-    try {
-      const res = await fetch('/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: q })
-      });
-      const data = await res.json();
-      const reply = data.reply || 'Koi jawab nahi mila.';
-      addMsg(reply, 'bot');
-      speakText(reply);
-    } catch (err) {
-      addMsg('Connection error: server se sampark nahi ho paya.', 'bot');
-    } finally {
-      btn.disabled = false;
-      inp.focus();
-    }
-  }
-
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    sendMessage(inp.value.trim());
-  });
-</script>
-</body>
 HTML_UI = """<!DOCTYPE html>
 <html lang="hi">
 <head>
@@ -2121,7 +1862,3 @@ def app(environ, start_response):
 
     start_response('200 OK', [('Content-Type', 'text/html; charset=utf-8')])
     return [HTML_UI.encode('utf-8')]
-
-
-
-
