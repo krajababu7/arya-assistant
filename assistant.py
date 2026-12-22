@@ -1682,6 +1682,7 @@ def app(environ, start_response):
             start_response('500 Internal Server Error', [('Content-Type', 'application/json')])
             return [body]
                 if path == '/manifest.json':
+    if path == '/manifest.json':
         manifest = {
             "name": "Arya AI Assistant",
             "short_name": "Arya AI",
@@ -1697,8 +1698,8 @@ def app(environ, start_response):
                 }
             ]
         }
-        body = _json.dumps(manifest).encode('utf-8')
-        start_response('200 OK', [('Content-Type', 'application/manifest+json')])
+        body = json.dumps(manifest).encode('utf-8')
+        start_response('200 OK', [('Content-Type', 'application/json')])
         return [body]
 
     if path == '/sw.js':
