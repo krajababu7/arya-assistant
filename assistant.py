@@ -1622,6 +1622,25 @@ HTML_UI = """<!DOCTYPE html>
 </script>
 </body>
 </html>"""
+def _arya_web_reply(msg):
+    global current_mode
+    low = msg.lower().strip()
+    if "normal mode" in low:
+        current_mode = "normal"
+        return "Normal mode on ho gaya!"
+    elif "funny mode" in low:
+        current_mode = "funny"
+        return "Funny mode on ho gaya! Ab hasne ke liye taiyar ho jao."
+    elif "serious mode" in low:
+        current_mode = "serious"
+        return "Serious mode on hai. Bataiye kya kaam hai."
+    elif "girlfriend mode" in low:
+        current_mode = "girlfriend"
+        return "Girlfriend mode on ho gaya jaan! Bolo kya baat hai?"
+    try:
+        return ask_gemini(msg)
+    except Exception as e:
+        return f"Error: {e}"
 def app(environ, start_response):
     path = environ.get('PATH_INFO', '/')
     method = environ.get('REQUEST_METHOD', 'GET')
