@@ -1704,7 +1704,6 @@ def app(environ, start_response):
 if path == '/sw.js':
     sw = "self.addEventListener('fetch', function(e) {});"
     start_response('200 OK', [('Content-Type', 'application/javascript')])
-
 try:
     body = _json.dumps({'reply': reply}).encode('utf-8')
     start_response('200 OK', [('Content-Type', 'application/json')])
