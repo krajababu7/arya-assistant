@@ -1480,21 +1480,7 @@ def handle_notes(user_text, low):
 if __name__ == "__main__":
     main()
 import json as _json
-
 HTML_UI = """<!DOCTYPE html>
-<html lang="hi">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Arya AI Assistant</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
-  body { background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; }
-  header { background: #1e293b; padding: 14px 18px; font-weight: 600; font-size: 18px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
-  .dot { width: 10px; height: 10px; background: #22c55e; border-radius: 50%; }
-  #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; font-size: 15px; word-wrap: break-word; }
-  HTML_UI = """<!DOCTYPE html>
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
