@@ -59,15 +59,18 @@ def save_memory(history):
         pass
 
 chat_history = load_memory()
-
+def speak(text):
+    print(f"Arya ({current_mode}): {text}")
+    if os.environ.get("RENDER"):
+        return
+    try:
+        subprocess.run(["termux-tts-speak", text])
     except Exception as e:
         print(f"TTS error: {e}")
-        try:
-            subprocess.run(["termux-tts-speak", text])
-        except Exception:
-            pass
 
+def listen(active=False):
     try:
+
         prompt = f"Sun rahi hoon [{current_mode}]... (Boliye)" if active else "Sleep mode... ('Arya' bolkar jagayein)"
         print(prompt)
         result = subprocess.run(
