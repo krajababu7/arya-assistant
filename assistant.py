@@ -671,7 +671,7 @@ def handle_image_prompt(query):
     speak("Cinematic AI prompt bana rahi hoon.")
     try:
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=f"Write one detailed, cinematic English AI image generation prompt for: {topic}. Include lighting, camera angle, and style. Output only the prompt."
         )
         prompt_text = response.text.strip()
@@ -767,7 +767,7 @@ def handle_live_translate(query):
         return
     try:
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=f"Translate the following into {target}. Output only the translation: {text}"
         )
         ans = response.text.strip()
@@ -1059,7 +1059,7 @@ def handle_vision(query):
             img_bytes = f.read()
         from google.genai import types
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=[
                 types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
                 f"Is photo mein kya hai? User ka sawaal: {query}. Chhota (1-2 line) aur natural Hindi/Hinglish jawab do."
@@ -1103,15 +1103,10 @@ def handle_clipboard(low):
             return
         if any(w in low for w in ["explain", "samjhao", "short", "bhojpuri", "translate", "anuvad", "hindi"]):
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.5-flash-lite",
                 contents=f"User instruction: {low}. Text: {clip}. Short (1-2 line) mein jawab do."
             )
             speak(response.text.strip())
-            response = client.models.generate_content(
-                model="gemini-3.5-flash-lite",
-                contents=f"Ise natural Hindi mein translate karo (sirf translation do): {clip}"
-            )
-            speak(response.text)
         else:
             speak(f"Clipboard mein likha hai: {clip[:200]}")
     except Exception as e:
@@ -1250,7 +1245,11 @@ def main():
             elif any(w in low for w in ["location", "kahan hoon", "लोकेशन"]):
                 handle_location()
             # 12b. Vision Mode (Camera se dekh kar batana)
-            elif any(w in low for w in ["dekho", "samne kya hai", "kya dikh raha", "scan karo", "देखो", "सामने क्या है"]):
+            elif any(w in low for w in [
+                "vision mode", "vision", "we can mode", "we cam", "विज़न",
+                "dekho", "samne kya hai", "kya dikh raha", "scan karo",
+                "देखो", "सामने क्या है"
+            ]):
                 handle_vision(user_text)
             # 12c. Scheduled Reminder
             elif any(w in low for w in ["reminder", "yaad dilana", "रिमाइंडर", "याद दिलाना"]):
@@ -1399,18 +1398,15 @@ HTML_UI = """<!DOCTYPE html>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
   body { background: radial-gradient(circle at top, #1d1035 0%, var(--bg) 55%); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 
-  /* Header */
   header { padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; z-index: 10; }
   .brand { text-align: center; flex: 1; }
   .brand h1 { font-size: 20px; letter-spacing: 3px; font-weight: 800; background: linear-gradient(90deg, #fff, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
   .brand span { font-size: 9px; letter-spacing: 2px; color: var(--muted); display: block; margin-top: 2px; }
   .top-btn { width: 38px; height: 38px; border-radius: 12px; background: var(--card); border: 1px solid var(--card-border); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; }
 
-  /* Views */
   .view { display: none; flex: 1; overflow-y: auto; padding: 0 16px 90px; flex-direction: column; }
   .view.active { display: flex; }
 
-  /* Home View */
   .hero { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 0 10px; position: relative; }
   .hero-badge { position: absolute; top: 8px; right: 10px; font-size: 11px; color: #e9d5ff; font-style: italic; opacity: 0.85; text-align: right; }
   .hero-greet { position: absolute; top: 8px; left: 10px; font-size: 12px; color: #f5d0fe; font-style: italic; opacity: 0.9; }
@@ -1440,7 +1436,6 @@ HTML_UI = """<!DOCTYPE html>
   .q-card .q-title { font-size: 13px; font-weight: 600; color: #fff; }
   .q-card .q-sub { font-size: 10px; color: var(--muted); margin-top: 3px; line-height: 1.3; }
 
-  /* Chat View */
   #chatBox { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 8px 0; overflow-y: auto; }
   .msg { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.45; word-wrap: break-word; }
   .msg.user { align-self: flex-end; background: linear-gradient(135deg, #7c3aed, var(--neon)); color: #fff; border-bottom-right-radius: 4px; }
@@ -1449,7 +1444,6 @@ HTML_UI = """<!DOCTYPE html>
   .chat-bar input { flex: 1; padding: 12px 16px; border-radius: 24px; background: var(--card); border: 1px solid var(--card-border); color: #fff; font-size: 14px; outline: none; }
   .chat-bar button.mic-sm { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--card-border); background: var(--card); color: #fff; font-size: 18px; cursor: pointer; }
 
-  /* History & Settings */
   .section-title { font-size: 11px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; margin: 14px 4px 8px; }
   .set-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 16px; overflow: hidden; margin-bottom: 10px; }
   .set-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.05); cursor: pointer; }
@@ -1464,7 +1458,6 @@ HTML_UI = """<!DOCTYPE html>
   .hist-item { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; font-size: 13px; color: #e2e8f0; }
   .hist-item small { display: block; color: var(--muted); font-size: 10px; margin-bottom: 3px; }
 
-  /* Bottom Nav */
   .bottom-nav {
     position: fixed; bottom: 12px; left: 14px; right: 14px; height: 64px;
     background: rgba(20,15,36,0.92); backdrop-filter: blur(12px);
@@ -1503,7 +1496,6 @@ HTML_UI = """<!DOCTYPE html>
     border-radius: 50%;
   }
 
-  /* 3D Rotating Neon Halo behind video */
   .neon-halo {
     position: absolute;
     inset: -8px;
@@ -1517,7 +1509,6 @@ HTML_UI = """<!DOCTYPE html>
     transition: all 0.3s ease;
   }
 
-  /* Soft outer 3D aura */
   .avatar-stage::before {
     content: "";
     position: absolute;
@@ -1550,7 +1541,6 @@ HTML_UI = """<!DOCTYPE html>
     display: block;
   }
 
-  /* State: LISTENING (Calm neon blue-purple) */
   .avatar-stage.state-listening .neon-halo {
     animation-duration: 5s;
     background: conic-gradient(from 0deg, #38bdf8, #a855f7, #38bdf8);
@@ -1560,7 +1550,6 @@ HTML_UI = """<!DOCTYPE html>
     box-shadow: 0 0 32px rgba(56,189,248,0.55), 0 0 60px rgba(168,85,247,0.3);
   }
 
-  /* State: THINKING (Fast spinning purple-pink) */
   .avatar-stage.state-thinking .neon-halo {
     animation-duration: 1.4s;
     background: conic-gradient(from 0deg, #ec4899, #a855f7, #f59e0b, #ec4899);
@@ -1571,7 +1560,6 @@ HTML_UI = """<!DOCTYPE html>
     transform: scale(1.03);
   }
 
-  /* State: TALKING / REPLY (Bright energetic cyan-magenta pulse) */
   .avatar-stage.state-talking .neon-halo {
     animation-duration: 1.8s;
     background: conic-gradient(from 0deg, #22d3ee, #ec4899, #a855f7, #22d3ee);
@@ -1757,6 +1745,7 @@ HTML_UI = """<!DOCTYPE html>
   let localHistory = JSON.parse(localStorage.getItem('arya_hist') || '[]');
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
+  let liveChatActive = false;
 
   function setAvatarState(state) {
     avatarStage.classList.remove('state-listening', 'state-thinking', 'state-talking');
@@ -1804,7 +1793,11 @@ HTML_UI = """<!DOCTYPE html>
 
   function speakText(text) {
     if (!voiceEnabled || !('speechSynthesis' in window)) {
-      setAvatarState('listening');
+      if (liveChatActive && voiceOverlay.classList.contains('open')) {
+        setTimeout(() => startListeningLoop(), 400);
+      } else {
+        setAvatarState('listening');
+      }
       return;
     }
     window.speechSynthesis.cancel();
@@ -1813,12 +1806,56 @@ HTML_UI = """<!DOCTYPE html>
     u.rate = 1.0;
     u.onstart = () => setAvatarState('talking');
     u.onend = () => {
-      if (voiceOverlay.classList.contains('open')) {
+      if (liveChatActive && voiceOverlay.classList.contains('open')) {
+        startListeningLoop();
+      } else {
         setAvatarState('listening');
-        liveStatusText.textContent = 'Arya is listening...';
       }
     };
     window.speechSynthesis.speak(u);
+  }
+
+  function startListeningLoop() {
+    if (!liveChatActive || !voiceOverlay.classList.contains('open')) return;
+    setAvatarState('listening');
+    liveStatusText.textContent = 'Arya is listening...';
+    liveSubText.textContent = 'Boliye, main sun rahi hoon';
+    if (!SpeechRec) {
+      liveStatusText.textContent = 'Mic unsupported';
+      liveSubText.textContent = 'Chrome browser use karein';
+      return;
+    }
+    if (rec) { try { rec.abort(); } catch (e) {} }
+    rec = new SpeechRec();
+    rec.lang = 'hi-IN';
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      const txt = e.results[0][0].transcript;
+      setAvatarState('thinking');
+      liveStatusText.textContent = 'Soch rahi hoon...';
+      liveSubText.textContent = txt;
+      sendMessage(txt);
+    };
+    rec.onerror = () => {
+      if (liveChatActive && voiceOverlay.classList.contains('open')) {
+        setTimeout(() => startListeningLoop(), 600);
+      }
+    };
+    rec.start();
+  }
+
+  function openVoice() {
+    voiceOverlay.classList.add('open');
+    liveChatActive = true;
+    startListeningLoop();
+  }
+
+  function closeVoice() {
+    liveChatActive = false;
+    voiceOverlay.classList.remove('open');
+    if (rec) { try { rec.abort(); } catch (e) {} }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    setAvatarState('listening');
   }
 
   function toggleVoice() {
@@ -1864,7 +1901,6 @@ HTML_UI = """<!DOCTYPE html>
       liveSubText.textContent = q;
     }
 
-    // --- YouTube, Google, WhatsApp kholne ka shortcut ---
     const low = q.toLowerCase();
     if (low.includes('youtube') || low.includes('यूट्यूब')) {
       const song = q.replace(/youtube|यूट्यूब|open|kholo|play|chalao|bajao|par|mein|me|खोलो|चलाओ|बजाओ/gi, '').trim();
@@ -1893,7 +1929,6 @@ HTML_UI = """<!DOCTYPE html>
       window.open(url, '_blank');
       return;
     }
-    // ---------------------------------------------------
 
     try {
       const res = await fetch('/chat', {
@@ -1920,42 +1955,6 @@ HTML_UI = """<!DOCTYPE html>
     e.preventDefault();
     sendMessage(chatInp.value.trim());
   });
-
-  function openVoice() {
-    voiceOverlay.classList.add('open');
-    setAvatarState('listening');
-    liveStatusText.textContent = 'Arya is listening...';
-    liveSubText.textContent = 'Boliye, main sun rahi hoon';
-    if (!SpeechRec) {
-      liveStatusText.textContent = 'Mic unsupported';
-      liveSubText.textContent = 'Chrome browser use karein';
-      return;
-    }
-    if (rec) { try { rec.stop(); } catch(e){} }
-    rec = new SpeechRec();
-    rec.lang = 'hi-IN';
-    rec.interimResults = false;
-    rec.onresult = (e) => {
-      const txt = e.results[0][0].transcript;
-      setAvatarState('thinking');
-      liveStatusText.textContent = 'Soch rahi hoon...';
-      liveSubText.textContent = txt;
-      sendMessage(txt);
-    };
-    rec.onerror = () => {
-      setAvatarState('listening');
-      liveStatusText.textContent = 'Sunai nahi diya';
-      liveSubText.textContent = 'Dobara try karein';
-    };
-    rec.start();
-  }
-
-  function closeVoice() {
-    voiceOverlay.classList.remove('open');
-    if (rec) { try { rec.stop(); } catch(e){} }
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    setAvatarState('listening');
-  }
 </script>
 </body>
 </html>"""
@@ -2018,7 +2017,12 @@ def app(environ, start_response):
         if os.path.exists(vid_path):
             with open(vid_path, 'rb') as f:
                 vid_data = f.read()
-            start_response('200 OK', [('Content-Type', 'video/mp4')])
+            start_response('200 OK', [
+                ('Content-Type', 'video/mp4'),
+                ('Content-Length', str(len(vid_data))),
+                ('Accept-Ranges', 'bytes'),
+                ('Cache-Control', 'no-cache')
+            ])
             return [vid_data]
         start_response('404 Not Found', [('Content-Type', 'text/plain')])
         return [b'Video not found']
