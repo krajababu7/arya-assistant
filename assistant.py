@@ -1,4 +1,6 @@
 USE_ELEVENLABS = False
+import base64
+import io
 import re
 import arya_cloud
 import sys
@@ -13,6 +15,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from google import genai
+from google.genai import types
 
 # Render ke environment variable se key uthana (dono formats support karega)
 api_key = (
@@ -409,46 +412,6 @@ def get_total_expense():
                 t += int(m.group(1))
     return t
 
-def launch_app(low):
-    apps = {
-        "camera": "com.android.camera",
-        "कैमरा": "com.android.camera",
-        "settings": "com.android.settings",
-        "सेटिंग": "com.android.settings",
-        "calculator": "com.google.android.calculator",
-        "कैलकुलेटर": "com.google.android.calculator",
-        "gallery": "com.google.android.apps.photos",
-        "गैलरी": "com.google.android.apps.photos",
-        "free fire": "com.dts.freefireth",
-        "freefire": "com.dts.freefireth",
-        "फ्री फायर": "com.dts.freefireth"
-    }
-    for k, pkg in apps.items():
-        if k in low:
-            speak(f"{k} khol rahi hoon.")
-            subprocess.run(["monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return True
-    return False
-
-def handle_volume_step(low):
-    try:
-        res = subprocess.run(["termux-volume"], capture_output=True, text=True, timeout=5)
-        data = json.loads(res.stdout)
-        cur = next((x["volume"] for x in data if x.get("stream") == "music"), 8)
-        if any(w in low for w in ["badha", "zyada", "up", "tez", "ऊपर", "बढ़ा"]):
-            nv = min(15, cur + 2)
-            subprocess.run(["termux-volume", "music", str(nv)])
-            speak(f"Volume badha kar {nv} kar diya.")
-        elif any(w in low for w in ["kam", "down", "dheere", "कम", "नीचे"]):
-            nv = max(0, cur - 2)
-            subprocess.run(["termux-volume", "music", str(nv)])
-            speak(f"Volume kam kar ke {nv} kar diya.")
-        else:
-            return False
-        return True
-    except Exception:
-        return False
-
 def telegram_loop():
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return
@@ -486,50 +449,8 @@ def telegram_loop():
                 elif txt == "/backup":
                     send_telegram_backup()
                     send_tg("Backup files bhej di gayi!")
-                elif txt == "/alarm":
-                    subprocess.run(["termux-volume", "music", "15"])
-                    fn = os.path.expanduser(f"~/arya_intruder_{int(time.time())}.jpg")
-                    subprocess.run(["termux-camera-photo", "-c", "1", fn], timeout=10)
-                    speak("Alert! Security alarm baj raha hai!")
-                    if os.path.exists(fn):
-                        subprocess.run(["curl", "-s", "-X", "POST", f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto", "-F", f"chat_id={TELEGRAM_CHAT_ID}", "-F", f"photo=@{fn}"], stdout=subprocess.DEVNULL)
-                        os.remove(fn)
-                    send_tg("Alarm trigger hua aur front photo bhej di gayi!")
         except Exception:
             time.sleep(5)
-
-def load_facts():
-    if os.path.exists(FACTS_FILE):
-        try:
-            with open(FACTS_FILE, encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return []
-
-def save_fact(fact_text):
-    facts = load_facts()
-    facts.append(fact_text.strip())
-    with open(FACTS_FILE, "w", encoding="utf-8") as f:
-        json.dump(facts, f, ensure_ascii=False, indent=2)
-
-def handle_facts(query, low):
-    if any(w in low for w in ["yaad rakhna", "remember", "save fact", "याद रखना"]):
-        fact = re.sub(r".*(yaad rakhna|remember|save fact|याद रखना)", "", query, flags=re.IGNORECASE).strip(" ,.:-")
-        if fact:
-            save_fact(fact)
-            speak(f"Hamesha ke liye yaad rakh liya: {fact}")
-        else:
-            speak("Kya yaad rakhna hai, Rajababu?")
-        return True
-    elif any(w in low for w in ["kya yaad hai", "meri facts", "saved facts", "क्या याद है"]):
-        facts = load_facts()
-        if facts:
-            speak("Mujhe ye baatein yaad hain: " + ". ".join(facts[-5:]))
-        else:
-            speak("Abhi koi permanent fact save nahi hai.")
-        return True
-    return False
 
 def send_telegram_backup():
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
@@ -548,420 +469,6 @@ def send_telegram_backup():
             sent += 1
     speak(f"Telegram par {sent} backup files bhej di hain, Rajababu.")
 
-def handle_whatsapp(query):
-    digits = "".join(re.findall(r"\d+", query))
-    if len(digits) < 10:
-        speak("WhatsApp bhejne ke liye 10 digit ka number bhi boliye.")
-        return
-    num = "91" + digits[-10:]
-    msg = re.sub(r".*(whatsapp|मैसेज|message|bhejo|karo)", "", query, flags=re.IGNORECASE).strip(" ,.:-")
-    url = f"https://wa.me/{num}?text={urllib.parse.quote(msg)}"
-    speak("WhatsApp chat khol rahi hoon.")
-    subprocess.run(["termux-open-url", url])
-
-def check_internet():
-    try:
-        t0 = time.time()
-        urllib.request.urlopen("https://www.google.com", timeout=5)
-        ms = int((time.time() - t0) * 1000)
-        speak(f"Internet sahi chal raha hai, ping lagbhag {ms} milliseconds hai.")
-    except Exception:
-        speak("Internet connect nahi ho pa raha hai, Rajababu.")
-
-def handle_morning_briefing():
-    now = datetime.datetime.now()
-    date_str = now.strftime("%d %B %Y")
-    time_str = now.strftime("%I:%M %p")
-    try:
-        b = json.loads(subprocess.run(["termux-battery-status"], capture_output=True, text=True, timeout=3).stdout).get("percentage", "?")
-    except Exception:
-        b = "?"
-    total = get_total_expense()
-    rem_count = len(REMINDERS) if "REMINDERS" in globals() else 0
-    speak(f"Good morning Rajababu! Aaj {date_str} hai aur abhi {time_str} baje hain. Battery {b} percent hai. Aapka total kharcha {total} rupaye hai aur {rem_count} reminders set hain.")
-
-def handle_gaming_mode():
-    speak("Gaming mode on kar rahi hoon! Volume badha kar Free Fire khol rahi hoon.")
-    subprocess.run(["termux-volume", "music", "13"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.run(["monkey", "-p", "com.dts.freefireth", "-c", "android.intent.category.LAUNCHER", "1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.run(["monkey", "-p", "com.dts.freefiremax", "-c", "android.intent.category.LAUNCHER", "1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-def handle_diary(query, low):
-    if any(w in low for w in ["diary mein likho", "diary likho", "डायरी में लिखो", "डायरी लिखो"]):
-        entry = re.sub(r".*(diary mein likho|diary likho|डायरी में लिखो|डायरी लिखो)", "", query, flags=re.IGNORECASE).strip(" ,.:-")
-        if not entry:
-            speak("Diary mein kya likhna hai, Rajababu?")
-            return True
-        ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-        with open(DIARY_FILE, "a", encoding="utf-8") as f:
-            f.write(f"[{ts}] {entry}\n")
-        speak("Diary mein save kar diya, Rajababu.")
-        return True
-    elif any(w in low for w in ["purani diary", "diary padho", "डायरी पढ़ो", "पुरानी डायरी"]):
-        if os.path.exists(DIARY_FILE):
-            with open(DIARY_FILE, encoding="utf-8") as f:
-                lines = [ln.strip() for ln in f if ln.strip()]
-            if lines:
-                speak("Aakhiri diary entry hai: " + lines[-1])
-            else:
-                speak("Diary abhi khali hai.")
-        else:
-            speak("Abhi koi diary entry save nahi hai.")
-        return True
-    return False
-
-def handle_quick_math(query):
-    m_pct = re.search(r"(\d+(?:\.\d+)?)\s*(?:ka|of)\s*(\d+(?:\.\d+)?)\s*(?:percent|%)", query, flags=re.IGNORECASE)
-    if m_pct:
-        base, pct = float(m_pct.group(1)), float(m_pct.group(2))
-        ans = (base * pct) / 100
-        speak(f"{base} ka {pct} percent {ans:g} hota hai.")
-        return True
-    m_expr = re.search(r"(\d+(?:\.\d+)?)\s*([+\-*/x×])\s*(\d+(?:\.\d+)?)", query)
-    if m_expr:
-        a, op, b = float(m_expr.group(1)), m_expr.group(2), float(m_expr.group(3))
-        if op in ("x", "×", "*"):
-            ans = a * b
-        elif op == "+":
-            ans = a + b
-        elif op == "-":
-            ans = a - b
-        elif op == "/":
-            ans = a / b if b != 0 else 0
-        else:
-            return False
-        speak(f"Iska jawab {ans:g} hai.")
-        return True
-    return False
-
-def send_arya_notification():
-    subprocess.run([
-        "termux-notification",
-        "--id", "arya_pro",
-        "--title", "Arya PRO Active",
-        "--content", "Background mein ready hoon, Rajababu!"
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-def handle_phone_health():
-    try:
-        df_out = subprocess.run(["df", "-h", "/data"], capture_output=True, text=True, timeout=3).stdout.strip().splitlines()
-        free_str = "pata nahi chala"
-        if len(df_out) >= 2:
-            parts = df_out[1].split()
-            if len(parts) >= 4:
-                free_str = f"{parts[3]} khali hai"
-        mem_out = subprocess.run(["free", "-m"], capture_output=True, text=True, timeout=3).stdout.strip().splitlines()
-        ram_str = "pata nahi chala"
-        if len(mem_out) >= 2:
-            mparts = mem_out[1].split()
-            if len(mparts) >= 7:
-                ram_str = f"{mparts[6]} MB available hai"
-            elif len(mparts) >= 4:
-                ram_str = f"{mparts[3]} MB free hai"
-        speak(f"Phone health report: Storage {free_str}, aur RAM mein {ram_str}.")
-    except Exception as e:
-        print(f"Health error: {e}")
-        speak("Phone status check karne mein dikkat aayi.")
-
-def handle_image_prompt(query):
-    topic = re.sub(r".*(prompt likho|wallpaper idea|image prompt|प्रॉम्प्ट लिखो)", "", query, flags=re.IGNORECASE).strip(" ,.:-")
-    if not topic:
-        speak("Kis topic par AI image prompt banana hai, Rajababu?")
-        return
-    speak("Cinematic AI prompt bana rahi hoon.")
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=f"Write one detailed, cinematic English AI image generation prompt for: {topic}. Include lighting, camera angle, and style. Output only the prompt."
-        )
-        prompt_text = response.text.strip()
-        subprocess.run(["termux-clipboard-set", prompt_text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID:
-            ru = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage?chat_id={TELEGRAM_CHAT_ID}&text={urllib.parse.quote('AI Image Prompt:\n' + prompt_text)}"
-            urllib.request.urlopen(ru, timeout=8)
-        speak("Prompt clipboard aur Telegram par bhej diya hai!")
-    except Exception as e:
-        print(f"Prompt error: {e}")
-        speak("Prompt banane mein thodi dikkat aayi.")
-
-def handle_focus_timer(query):
-    m = re.search(r"(\d+)", query)
-    mins = int(m.group(1)) if m else 25
-    speak(f"{mins} minute ka focus mode shuru kar diya. Kaam par dhyan dein, Rajababu!")
-    def _timer():
-        time.sleep(mins * 60)
-        speak(f"Rajababu, {mins} minute ho gaye! Ab thoda break le lo.")
-    threading.Thread(target=_timer, daemon=True).start()
-
-def charging_monitor():
-    last_status = None
-    full_alerted = False
-    while True:
-        try:
-            out = subprocess.run(["termux-battery-status"], capture_output=True, text=True, timeout=5).stdout
-            data = json.loads(out)
-            pct = data.get("percentage", 50)
-            status = data.get("status", "UNKNOWN")
-            if last_status is not None and status != last_status:
-                if status == "CHARGING":
-                    speak(f"Phone charge ho raha hai, battery {pct} percent hai.")
-                    full_alerted = False
-                elif status == "DISCHARGING":
-                    speak(f"Charger hata diya gaya hai, battery {pct} percent hai.")
-                    full_alerted = False
-            if pct >= 100 and status in ("CHARGING", "FULL") and not full_alerted:
-                speak("Rajababu, battery full ho gayi hai, charger nikaal lo!")
-                full_alerted = True
-            last_status = status
-        except Exception:
-            pass
-        time.sleep(45)
-
-LOGS_DIR = os.path.expanduser("~/arya_logs")
-os.makedirs(LOGS_DIR, exist_ok=True)
-
-def log_chat(role, text):
-    try:
-        today = datetime.datetime.now().strftime("%Y-%m-%d")
-        ts = datetime.datetime.now().strftime("%H:%M:%S")
-        with open(os.path.join(LOGS_DIR, f"{today}.txt"), "a", encoding="utf-8") as f:
-            f.write(f"[{ts}] {role}: {text}\n")
-    except Exception:
-        pass
-
-def handle_voice_call(query):
-    name = re.sub(r".*(call lagao|call karo|call|कॉल लगाओ|कॉल करो)", "", query, flags=re.IGNORECASE).strip(" ,.:-")
-    name = re.sub(r"\b(ko|to|को)\b", "", name, flags=re.IGNORECASE).strip()
-    if not name:
-        speak("Kisko call lagana hai, Rajababu?")
-        return
-    digits = "".join(re.findall(r"\d+", name))
-    if len(digits) >= 10:
-        speak(f"{digits[:10]} par call laga rahi hoon.")
-        subprocess.run(["termux-telephony-call", digits[:10]])
-        return
-    try:
-        out = subprocess.run(["termux-contact-list"], capture_output=True, text=True, timeout=6).stdout
-        contacts = json.loads(out)
-        for ct in contacts:
-            cname = ct.get("name", "")
-            num = ct.get("number", "")
-            if name.lower() in cname.lower() and num:
-                speak(f"{cname} ko call laga rahi hoon.")
-                subprocess.run(["termux-telephony-call", num])
-                return
-        speak(f"Contacts mein {name} nahi mila.")
-    except Exception as e:
-        print(f"Call error: {e}")
-        speak("Contact read karne mein dikkat aayi. Termux:API permission check karein.")
-
-def handle_live_translate(query):
-    target = "English"
-    for lang in ["english", "hindi", "bhojpuri", "spanish", "french", "japanese"]:
-        if lang in query.lower():
-            target = lang.capitalize()
-            break
-    text = re.sub(r".*(translate karo|mein bolo|translate|अनुवाद करो|में बोलो)", "", query, flags=re.IGNORECASE).strip(" ,.:-")
-    if not text:
-        speak(f"{target} mein kya translate karna hai?")
-        return
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=f"Translate the following into {target}. Output only the translation: {text}"
-        )
-        ans = response.text.strip()
-        subprocess.run(["termux-clipboard-set", ans], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        speak(ans)
-    except Exception as e:
-        print(f"Translate error: {e}")
-        speak("Translate karne mein dikkat aayi.")
-
-def handle_offline_fallback(low):
-    if "time" in low or "samay" in low or "baje" in low:
-        speak(f"Abhi {datetime.datetime.now().strftime('%I:%M %p')} baje hain.")
-        return True
-    elif "battery" in low:
-        try:
-            b = json.loads(subprocess.run(["termux-battery-status"], capture_output=True, text=True, timeout=3).stdout).get("percentage", "?")
-            speak(f"Battery {b} percent hai.")
-        except Exception:
-            speak("Battery status nahi mil paya.")
-        return True
-    elif "joke" in low or "chutkula" in low:
-        speak("Offline joke: Programmer ko neend nahi aati, kyunki uske dimag mein infinite loop chalta rehta hai!")
-        return True
-    return False
-
-def handle_weather():
-    speak("Mausam check kar rahi hoon.")
-    try:
-        loc_out = subprocess.run(["termux-location", "-p", "network", "-r", "last"], capture_output=True, text=True, timeout=6).stdout
-        loc = json.loads(loc_out) if loc_out.strip() else {}
-        lat, lon = loc.get("latitude"), loc.get("longitude")
-        if lat and lon:
-            url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,wind_speed_10m,precipitation&timezone=auto"
-            data = json.loads(urllib.request.urlopen(url, timeout=8).read().decode("utf-8"))
-            cur = data.get("current", {})
-            temp = cur.get("temperature_2m", "?")
-            wind = cur.get("wind_speed_10m", "?")
-            rain = cur.get("precipitation", 0)
-            rain_msg = "Halki baarish ho rahi hai." if rain and rain > 0 else "Baarish nahi hai."
-            speak(f"Abhi temperature {temp} degree Celsius hai, hawa ki speed {wind} kilometer per hour hai. {rain_msg}")
-        else:
-            speak("Location nahi mil payi. Termux:API location permission on karein.")
-    except Exception as e:
-        print(f"Weather error: {e}")
-        speak("Mausam check karne mein thodi dikkat aayi.")
-
-def handle_good_night():
-    speak("Good night Rajababu! Volume low kar rahi hoon. Kal milte hain!")
-    subprocess.run(["termux-volume", "music", "3"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if "REMINDERS" in globals() and REMINDERS:
-        speak(f"Yaad dilane ke liye, aapke {len(REMINDERS)} reminders set hain.")
-    sys.exit(0)
-
-def handle_work_mode():
-    speak("Work mode on! Internet check karke 25 minute ka focus timer laga rahi hoon.")
-    if "check_internet" in globals():
-        check_internet()
-    if "handle_focus_timer" in globals():
-        handle_focus_timer("25")
-
-def handle_youtube_play(query):
-    song = re.sub(r".*(gaana bajao|youtube par chalao|play song|play|गाना बजाओ|यूट्यूब पर चलाओ)", "", query, flags=re.IGNORECASE).strip(" ,.:-")
-    if not song:
-        speak("Kaun sa gaana ya video chalana hai, Rajababu?")
-        return
-    speak(f"YouTube par {song} khol rahi hoon.")
-    url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(song)}"
-    subprocess.run(["termux-open-url", url])
-
-ARYA_PIN = "1234"  # Aap ise apni pasand ke number se badal sakte hain
-
-def verify_pin(query):
-    if ARYA_PIN in query:
-        return True
-    speak("Security check: Kripya apna PIN boliye.")
-    try:
-        if "listen" in globals():
-            ans = listen()
-            if ans and ARYA_PIN in ans:
-                return True
-    except Exception:
-        pass
-    speak("Galat PIN! Access deny kar diya gaya hai.")
-    return False
-
-def handle_sms_reader(otp_only=False):
-    try:
-        out = subprocess.run(["termux-sms-list", "-l", "3", "-t", "inbox"], capture_output=True, text=True, timeout=6).stdout
-        msgs = json.loads(out) if out.strip() else []
-        if not msgs:
-            speak("Inbox mein koi naya message nahi mila.")
-            return
-        if otp_only:
-            for m in msgs:
-                body = m.get("body", "")
-                match = re.search(r"\b(\d{4,8})\b", body)
-                if match and any(w in body.lower() for w in ["otp", "code", "verification", "pin", "password"]):
-                    otp = match.group(1)
-                    subprocess.run(["termux-clipboard-set", otp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    speak(f"Aapka OTP {otp} hai. Maine ise clipboard par copy kar diya hai.")
-                    return
-            speak("Pichhle 3 messages mein koi OTP nahi mila.")
-        else:
-            latest = msgs[0]
-            sender = latest.get("number", "Unknown")
-            body = latest.get("body", "").replace("\n", " ")[:160]
-            speak(f"Aakhiri message {sender} se aaya hai: {body}")
-    except Exception as e:
-        print(f"SMS error: {e}")
-        speak("SMS padhne mein dikkat aayi. Termux:API SMS permission check karein.")
-
-def vibrate(ms=80):
-    try:
-        subprocess.run(["termux-vibrate", "-d", str(ms)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except Exception:
-        pass
-
-def nightly_summary_monitor():
-    last_sent_date = None
-    while True:
-        try:
-            now = datetime.datetime.now()
-            today = now.strftime("%Y-%m-%d")
-            if now.hour == 22 and now.minute == 0 and last_sent_date != today:
-                total = get_total_expense() if "get_total_expense" in globals() else 0
-                budget = 0
-                if os.path.exists(BUDGET_FILE):
-                    try:
-                        budget = int(open(BUDGET_FILE, encoding="utf-8").read().strip() or 0)
-                    except Exception:
-                        budget = 0
-                rem = max(0, budget - total) if budget else "Set nahi"
-                rem_count = len(REMINDERS) if "REMINDERS" in globals() else 0
-                diary_count = 0
-                if "DIARY_FILE" in globals() and os.path.exists(DIARY_FILE):
-                    with open(DIARY_FILE, encoding="utf-8") as f:
-                        diary_count = len([ln for ln in f if today in ln])
-                msg = (
-                    f"📊 *Arya Nightly Report ({today})*\n"
-                    f"• Total Kharcha: Rs. {total}\n"
-                    f"• Bacha hua Budget: {rem}\n"
-                    f"• Active Reminders: {rem_count}\n"
-                    f"• Aaj ki Diary Entries: {diary_count}"
-                )
-                if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID:
-                    ru = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage?chat_id={TELEGRAM_CHAT_ID}&parse_mode=Markdown&text={urllib.parse.quote(msg)}"
-                    urllib.request.urlopen(ru, timeout=8)
-                vibrate(150)
-                last_sent_date = today
-        except Exception:
-            pass
-        time.sleep(30)
-
-def ask_backup_ai(prompt):
-    groq_key = os.environ.get("GROQ_API_KEY", "")
-    or_key = os.environ.get("OPENROUTER_API_KEY", "")
-    if groq_key:
-        try:
-            req = urllib.request.Request(
-                "https://api.groq.com/openai/v1/chat/completions",
-                data=json.dumps({
-                    "model": "llama-3.3-70b-versatile",
-                    "messages": [{"role": "user", "content": prompt}],
-                    "max_tokens": 300
-                }).encode("utf-8"),
-                headers={
-                    "Authorization": f"Bearer {groq_key}",
-                    "Content-Type": "application/json"
-                }
-            )
-            res = json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
-            return res["choices"][0]["message"]["content"].strip()
-        except Exception as e:
-            print("Groq fallback error:", e)
-    if or_key:
-        try:
-            req = urllib.request.Request(
-                "https://openrouter.ai/api/v1/chat/completions",
-                data=json.dumps({
-                    "model": "deepseek/deepseek-chat",
-                    "messages": [{"role": "user", "content": prompt}],
-                    "max_tokens": 300
-                }).encode("utf-8"),
-                headers={
-                    "Authorization": f"Bearer {or_key}",
-                    "Content-Type": "application/json"
-                }
-            )
-            res = json.loads(urllib.request.urlopen(req, timeout=12).read().decode("utf-8"))
-            return res["choices"][0]["message"]["content"].strip()
-        except Exception as e:
-            print("OpenRouter fallback error:", e)
-    return None
-
 def send_code_backup_telegram():
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         speak("Telegram Bot Token ya Chat ID set nahi hai.")
@@ -979,11 +486,28 @@ def send_code_backup_telegram():
         if '"ok":true' in res.stdout:
             speak("Backup Telegram par successfully bhej diya gaya hai!")
         else:
-            print("Telegram backup error:", res.stdout)
             speak("Backup bhejne mein dikkat aayi.")
     except Exception as e:
         print("Backup exception:", e)
         speak("Backup send karne mein error aaya.")
+
+def vibrate(ms=80):
+    try:
+        subprocess.run(["termux-vibrate", "-d", str(ms)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+LOGS_DIR = os.path.expanduser("~/arya_logs")
+os.makedirs(LOGS_DIR, exist_ok=True)
+
+def log_chat(role, text):
+    try:
+        today = datetime.datetime.now().strftime("%Y-%m-%d")
+        ts = datetime.datetime.now().strftime("%H:%M:%S")
+        with open(os.path.join(LOGS_DIR, f"{today}.txt"), "a", encoding="utf-8") as f:
+            f.write(f"[{ts}] {role}: {text}\n")
+    except Exception:
+        pass
 
 def handle_news(limit=3):
     speak("Aaj ki taaza khabrein nikaal rahi hoon.")
@@ -1006,30 +530,6 @@ def handle_news(limit=3):
     except Exception as e:
         print("News RSS error:", e)
         speak("News check karne mein thodi dikkat aayi.")
-
-def sync_expense_to_supabase(item, amount):
-    url = os.environ.get("SUPABASE_URL")
-    key = os.environ.get("SUPABASE_KEY")
-    if not url or not key:
-        return False
-    try:
-        payload = {"item": item, "amount": amount}
-        headers = {
-            "apikey": key,
-            "Authorization": f"Bearer {key}",
-            "Content-Type": "application/json"
-        }
-        endpoint = f"{url.rstrip('/')}/rest/v1/arya_expenses"
-        req = urllib.request.Request(
-            endpoint,
-            data=json.dumps(payload).encode("utf-8"),
-            headers=headers
-        )
-        urllib.request.urlopen(req, timeout=10)
-        return True
-    except Exception as e:
-        print("Supabase sync error:", e)
-        return False
 
 def show_dashboard():
     os.system("clear")
@@ -1057,7 +557,6 @@ def handle_vision(query):
             return
         with open(fn, "rb") as f:
             img_bytes = f.read()
-        from google.genai import types
         response = client.models.generate_content(
             model="gemini-3.5-flash-lite",
             contents=[
@@ -1084,15 +583,6 @@ def handle_reminder(query):
     msg = re.sub(r"\d{1,2}:\d{2}", "", msg).strip() or "Aapka scheduled kaam"
     REMINDERS.append((t_str, msg))
     speak(f"{t_str} ke liye reminder set kar diya: {msg}")
-
-def reminder_monitor():
-    while True:
-        now_str = datetime.datetime.now().strftime("%H:%M")
-        for item in list(REMINDERS):
-            if item[0] == now_str:
-                speak(f"Rajababu! Reminder hai: {item[1]}")
-                REMINDERS.remove(item)
-        time.sleep(30)
 
 def handle_clipboard(low):
     try:
@@ -1124,6 +614,41 @@ def get_mode_instruction():
         return "Abhi SERIOUS MODE ON hai. Seedha, short, smart aur professional jawab do. "
     return "Jawab natural, friendly aur female tone mein do. "
 
+def ask_backup_ai(prompt):
+    groq_key = os.environ.get("GROQ_API_KEY", "")
+    or_key = os.environ.get("OPENROUTER_API_KEY", "")
+    if groq_key:
+        try:
+            req = urllib.request.Request(
+                "https://api.groq.com/openai/v1/chat/completions",
+                data=json.dumps({
+                    "model": "llama-3.3-70b-versatile",
+                    "messages": [{"role": "user", "content": prompt}],
+                    "max_tokens": 300
+                }).encode("utf-8"),
+                headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"}
+            )
+            res = json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
+            return res["choices"][0]["message"]["content"].strip()
+        except Exception:
+            pass
+    if or_key:
+        try:
+            req = urllib.request.Request(
+                "https://openrouter.ai/api/v1/chat/completions",
+                data=json.dumps({
+                    "model": "deepseek/deepseek-chat",
+                    "messages": [{"role": "user", "content": prompt}],
+                    "max_tokens": 300
+                }).encode("utf-8"),
+                headers={"Authorization": f"Bearer {or_key}", "Content-Type": "application/json"}
+            )
+            res = json.loads(urllib.request.urlopen(req, timeout=12).read().decode("utf-8"))
+            return res["choices"][0]["message"]["content"].strip()
+        except Exception:
+            pass
+    return None
+
 def ask_gemini(user_text):
     global chat_history
     chat_history.append(f"Rajababu: {user_text}")
@@ -1147,178 +672,12 @@ def ask_gemini(user_text):
         speak(reply)
     except Exception as e:
         print(f"API Error: {e}")
-        fb = ask_backup_ai(user_text) if "ask_backup_ai" in globals() else None
+        fb = ask_backup_ai(user_text)
         if fb:
             speak(fb)
         else:
             speak("Server par abhi thoda load hai, ek second baad phir try karein.")
 
-def main():
-    global USE_ELEVENLABS
-    global current_mode
-    subprocess.run(["termux-wake-lock"])
-    threading.Thread(target=battery_monitor, daemon=True).start()
-    show_dashboard()
-    threading.Thread(target=telegram_loop, daemon=True).start()
-
-    speak("Main Arya hoon, saare naye upgrades ke saath ready hoon. Kaise madad karun, Rajababu?")
-    active_until = time.time() + 30
-
-    try:
-        while True:
-            is_active = time.time() < active_until
-            user_text = listen(active=is_active)
-            if not user_text:
-                continue
-
-            vibrate(60)
-            print(f"Aap: {user_text}")
-            log_chat("Aap", user_text)
-            low = user_text.lower()
-
-            if any(w in low for w in ["exit", "band ho", "tum off", "so jao", "bye", "अलविदा"]) or ("band karo" in low and "torch" not in low and "light" not in low and "mode" not in low and "gaana" not in low and "music" not in low):
-                stop_background_music()
-                speak("Theek hai Rajababu, band kar rahi hoon. Bye!")
-                break
-
-            has_wake = any(w in low for w in WAKE_WORDS)
-            if not is_active and not has_wake:
-                print("[Sleep mode: 'Arya' nahi mila, ignore kar rahi hoon]")
-                continue
-
-            active_until = time.time() + 30
-
-            # 0. Mood / Mode Switching
-            if "gutter" in low or "गटर" in low or "roast mode" in low or "savage" in low:
-                current_mode = "gutter"
-                speak("Gutter mode ON ho gaya! Ab batao Rajababu, kiski band bajani hai?")
-            elif any(w in low for w in ["girlfriend mode", "gf mode", "gf mod", "girlfriend mod", "gf", "girlfriend", "गर्लफ्रेंड", "romantic mode"]):
-                current_mode = "girlfriend"
-                speak("Girlfriend mode ON ho gaya! Aao jaan, batao aaj ka din kaisa raha?")
-            elif "funny mode" in low or "comedy mode" in low:
-                current_mode = "funny"
-                speak("Funny mode ON! Ab hansi nahi rukegi.")
-            elif "serious mode" in low:
-                current_mode = "serious"
-                speak("Serious mode ON. Boliye kya kaam hai.")
-            elif "normal mode" in low:
-                current_mode = "normal"
-                speak("Normal mode par wapas aa gayi hoon.")
-            # 1. Study / Work Mode Shortcut
-            elif any(w in low for w in ["study mode", "work mode", "padhai mode", "kaam ka mode"]):
-                current_mode = "serious"
-                subprocess.run(["termux-brightness", "140"])
-                speak("Study aur work mode ON. Brightness normal kar di aur serious mode active hai.")
-            # 2. Good Morning Routine
-            elif any(w in low for w in ["good morning", "suprabhat", "गुड मॉर्निंग"]):
-                handle_good_morning()
-            # 3. Stop Background Music
-            elif any(w in low for w in ["gaana roko", "music band", "stop music", "gaana band", "song stop", "गाना रोको"]):
-                stop_background_music()
-            # 4. Wi-Fi & IP Info
-            elif any(w in low for w in ["ip address", "wifi", "wi-fi", "वाई-फाई", "आईपी"]):
-                handle_wifi_info()
-            # 5. Torch / Flashlight
-            elif any(w in low for w in ["torch", "flashlight", "टॉर्च", "light"]):
-                handle_torch(low)
-            # 6. Battery
-            elif any(w in low for w in ["battery", "बैटरी", "charge"]):
-                handle_battery()
-            # 7. Volume
-            elif any(w in low for w in ["volume", "awaaz", "sound", "वॉल्यूम"]):
-                handle_volume(low)
-            # 8. Brightness
-            elif any(w in low for w in ["brightness", "ब्राइटनेस", "roshni"]):
-                handle_brightness(low)
-            # 9. Timer
-            elif "timer" in low or "टाइमर" in low or "alarm" in low:
-                handle_timer(user_text)
-            # 10. Call / Contact
-            elif any(w in low for w in ["call", "कॉल", "dial"]):
-                handle_call(user_text)
-            # 11. SMS (Send & Read)
-            elif any(w in low for w in ["sms bhejo", "message bhejo", "send sms", "मैसेज भेजो"]):
-                handle_send_sms(user_text)
-            elif any(w in low for w in ["sms", "message padho", "aakhiri message"]):
-                handle_sms()
-            # 12. Location
-            elif any(w in low for w in ["location", "kahan hoon", "लोकेशन"]):
-                handle_location()
-            # 12b. Vision Mode (Camera se dekh kar batana)
-            elif any(w in low for w in [
-                "vision mode", "vision", "we can mode", "we cam", "विज़न",
-                "dekho", "samne kya hai", "kya dikh raha", "scan karo",
-                "देखो", "सामने क्या है"
-            ]):
-                handle_vision(user_text)
-            # 12c. Scheduled Reminder
-            elif any(w in low for w in ["reminder", "yaad dilana", "रिमाइंडर", "याद दिलाना"]):
-                handle_reminder(user_text)
-            # 12d. Hisab Report
-            elif any(w in low for w in ["hisab report", "monthly report", "kharcha report", "हिसाब रिपोर्ट"]):
-                handle_hisab_report()
-            # 13. Camera / Selfie
-            elif any(w in low for w in ["selfie", "photo", "camera", "सेल्फी", "फोटो"]):
-                handle_camera(low)
-            # 14. Time / Date
-            elif any(w in low for w in ["time", "samay", "kitne baje", "baje", "date", "tarikh", "din"]):
-                tell_time_date(low)
-            # 15. Weather
-            elif any(w in low for w in ["weather", "mausam", "मौसम", "temperature", "barish"]):
-                get_weather()
-            # 16. News
-            elif any(w in low for w in ["news", "khabar", "समाचार", "headlines"]):
-                get_news()
-            elif any(w in low for w in ["hisab", "kharcha", "rupaye", "rupees", "expense", "हिसाब", "खर्चा", "रुपये"]):
-                handle_expense(user_text, low)
-            # 17. Notes
-            elif any(w in low for w in ["note", "नोट", "yaad rakhna", "remember"]):
-                handle_notes(user_text, low)
-            # 18. Clipboard / Translate
-            elif any(w in low for w in ["clipboard", "copy kiya", "translate", "anuvad"]):
-                handle_clipboard(low)
-            # 19. Apps
-            elif any(w in low for w in ["whatsapp", "व्हाट्सएप", "what's app"]):
-                speak("WhatsApp khol rahi hoon.")
-                subprocess.run(["termux-open-url", "whatsapp://send"])
-                input("\n[WhatsApp khul gaya... Dobara sunne ke liye Enter dabayein] ")
-            elif "instagram" in low or "insta" in low:
-                speak("Instagram khol rahi hoon.")
-                subprocess.run(["termux-open-url", "instagram://"])
-                input("\n[Instagram khul gaya... Dobara sunne ke liye Enter dabayein] ")
-            elif "telegram" in low:
-                speak("Telegram khol rahi hoon.")
-                subprocess.run(["termux-open-url", "tg://"])
-                input("\n[Telegram khul gaya... Dobara sunne ke liye Enter dabayein] ")
-            elif any(w in low for w in ["maps", "map", "rasta", "navigation"]):
-                q = urllib.parse.quote(clean_query(user_text))
-                speak("Google Maps khol rahi hoon.")
-                subprocess.run(["termux-open-url", f"https://www.google.com/maps/search/{q}"])
-                input("\n[Maps khul gaya... Dobara sunne ke liye Enter dabayein] ")
-            elif "google" in low or "search" in low:
-                q = urllib.parse.quote(clean_query(user_text))
-                speak("Google par search kar rahi hoon.")
-                subprocess.run(["termux-open-url", f"https://www.google.com/search?q={q}"])
-                input("\n[Search khul gaya... Dobara sunne ke liye Enter dabayein] ")
-            # 20. Background Audio Music
-            elif any(w in low for w in ["background", "बैकग्राउंड", "audio"]):
-                play_background_music(user_text)
-            # 21. YouTube App
-            elif any(word in low for word in ["youtube", "यूट्यूब", "u tube", "utube"]):
-                open_youtube(user_text)
-            # 22. Gemini AI Chat (includes live Q&A & translation)
-            else:
-                if any(w in low for w in ["backup", "data backup", "code backup", "file backup", "बैकअप"]):
-                    send_code_backup_telegram()
-                    continue
-                ask_gemini(user_text)
-
-            active_until = time.time() + 30
-    finally:
-        stop_background_music(silent=True)
-        subprocess.run(["termux-wake-unlock"])
-
-# --- ARYA CLOUD OVERRIDES ---
 def handle_hisab_report():
     try:
         today_total = arya_cloud.get_total("today")
@@ -1362,11 +721,148 @@ def handle_notes(user_text, low):
         speak(reply)
     else:
         speak("Kya note save karna hai, woh bhi boliye.")
-# --- END ARYA CLOUD OVERRIDES ---
+
+def main():
+    global current_mode
+    subprocess.run(["termux-wake-lock"])
+    threading.Thread(target=battery_monitor, daemon=True).start()
+    show_dashboard()
+    threading.Thread(target=telegram_loop, daemon=True).start()
+
+    speak("Main Arya hoon, saare naye upgrades ke saath ready hoon. Kaise madad karun, Rajababu?")
+    active_until = time.time() + 30
+
+    try:
+        while True:
+            is_active = time.time() < active_until
+            user_text = listen(active=is_active)
+            if not user_text:
+                continue
+
+            vibrate(60)
+            print(f"Aap: {user_text}")
+            log_chat("Aap", user_text)
+            low = user_text.lower()
+
+            if any(w in low for w in ["exit", "band ho", "tum off", "so jao", "bye", "अलविदा"]) or ("band karo" in low and "torch" not in low and "light" not in low and "mode" not in low and "gaana" not in low and "music" not in low):
+                stop_background_music()
+                speak("Theek hai Rajababu, band kar rahi hoon. Bye!")
+                break
+
+            has_wake = any(w in low for w in WAKE_WORDS)
+            if not is_active and not has_wake:
+                continue
+
+            active_until = time.time() + 30
+
+            if "gutter" in low or "गटर" in low or "roast mode" in low or "savage" in low:
+                current_mode = "gutter"
+                speak("Gutter mode ON ho gaya! Ab batao Rajababu, kiski band bajani hai?")
+            elif any(w in low for w in ["girlfriend mode", "gf mode", "gf mod", "girlfriend mod", "gf", "girlfriend", "गर्लफ्रेंड", "romantic mode"]):
+                current_mode = "girlfriend"
+                speak("Girlfriend mode ON ho gaya! Aao jaan, batao aaj ka din kaisa raha?")
+            elif "funny mode" in low or "comedy mode" in low:
+                current_mode = "funny"
+                speak("Funny mode ON! Ab hansi nahi rukegi.")
+            elif "serious mode" in low:
+                current_mode = "serious"
+                speak("Serious mode ON. Boliye kya kaam hai.")
+            elif "normal mode" in low:
+                current_mode = "normal"
+                speak("Normal mode par wapas aa gayi hoon.")
+            elif any(w in low for w in ["study mode", "work mode", "padhai mode", "kaam ka mode"]):
+                current_mode = "serious"
+                subprocess.run(["termux-brightness", "140"])
+                speak("Study aur work mode ON. Brightness normal kar di aur serious mode active hai.")
+            elif any(w in low for w in ["good morning", "suprabhat", "गुड मॉर्निंग"]):
+                handle_good_morning()
+            elif any(w in low for w in ["gaana roko", "music band", "stop music", "gaana band", "song stop", "गाना रोको"]):
+                stop_background_music()
+            elif any(w in low for w in ["ip address", "wifi", "wi-fi", "वाई-फाई", "आईपी"]):
+                handle_wifi_info()
+            elif any(w in low for w in ["torch", "flashlight", "टॉर्च", "light"]):
+                handle_torch(low)
+            elif any(w in low for w in ["battery", "बैटरी", "charge"]):
+                handle_battery()
+            elif any(w in low for w in ["volume", "awaaz", "sound", "वॉल्यूम"]):
+                handle_volume(low)
+            elif any(w in low for w in ["brightness", "ब्राइटनेस", "roshni"]):
+                handle_brightness(low)
+            elif "timer" in low or "टाइमर" in low or "alarm" in low:
+                handle_timer(user_text)
+            elif any(w in low for w in ["call", "कॉल", "dial"]):
+                handle_call(user_text)
+            elif any(w in low for w in ["sms bhejo", "message bhejo", "send sms", "मैसेज भेजो"]):
+                handle_send_sms(user_text)
+            elif any(w in low for w in ["sms", "message padho", "aakhiri message"]):
+                handle_sms()
+            elif any(w in low for w in ["location", "kahan hoon", "लोकेशन"]):
+                handle_location()
+            elif any(w in low for w in [
+                "vision mode", "vision", "we can mode", "we cam", "विज़न",
+                "dekho", "samne kya hai", "kya dikh raha", "scan karo",
+                "देखो", "सामने क्या है"
+            ]):
+                handle_vision(user_text)
+            elif any(w in low for w in ["reminder", "yaad dilana", "रिमाइंडर", "याद दिलाना"]):
+                handle_reminder(user_text)
+            elif any(w in low for w in ["hisab report", "monthly report", "kharcha report", "हिसाब रिपोर्ट"]):
+                handle_hisab_report()
+            elif any(w in low for w in ["selfie", "photo", "camera", "सेल्फी", "फोटो"]):
+                handle_camera(low)
+            elif any(w in low for w in ["time", "samay", "kitne baje", "baje", "date", "tarikh", "din"]):
+                tell_time_date(low)
+            elif any(w in low for w in ["weather", "mausam", "मौसम", "temperature", "barish"]):
+                get_weather()
+            elif any(w in low for w in ["news", "khabar", "समाचार", "headlines"]):
+                get_news()
+            elif any(w in low for w in ["hisab", "kharcha", "rupaye", "rupees", "expense", "हिसाब", "खर्चा", "रुपये"]):
+                handle_expense(user_text, low)
+            elif any(w in low for w in ["note", "नोट", "yaad rakhna", "remember"]):
+                handle_notes(user_text, low)
+            elif any(w in low for w in ["clipboard", "copy kiya", "translate", "anuvad"]):
+                handle_clipboard(low)
+            elif any(w in low for w in ["whatsapp", "व्हाट्सएप", "what's app"]):
+                speak("WhatsApp khol rahi hoon.")
+                subprocess.run(["termux-open-url", "whatsapp://send"])
+                input("\n[WhatsApp khul gaya... Dobara sunne ke liye Enter dabayein] ")
+            elif "instagram" in low or "insta" in low:
+                speak("Instagram khol rahi hoon.")
+                subprocess.run(["termux-open-url", "instagram://"])
+                input("\n[Instagram khul gaya... Dobara sunne ke liye Enter dabayein] ")
+            elif "telegram" in low:
+                speak("Telegram khol rahi hoon.")
+                subprocess.run(["termux-open-url", "tg://"])
+                input("\n[Telegram khul gaya... Dobara sunne ke liye Enter dabayein] ")
+            elif any(w in low for w in ["maps", "map", "rasta", "navigation"]):
+                q = urllib.parse.quote(clean_query(user_text))
+                speak("Google Maps khol rahi hoon.")
+                subprocess.run(["termux-open-url", f"https://www.google.com/maps/search/{q}"])
+                input("\n[Maps khul gaya... Dobara sunne ke liye Enter dabayein] ")
+            elif "google" in low or "search" in low:
+                q = urllib.parse.quote(clean_query(user_text))
+                speak("Google par search kar rahi hoon.")
+                subprocess.run(["termux-open-url", f"https://www.google.com/search?q={q}"])
+                input("\n[Search khul gaya... Dobara sunne ke liye Enter dabayein] ")
+            elif any(w in low for w in ["background", "बैकग्राउंड", "audio"]):
+                play_background_music(user_text)
+            elif any(word in low for word in ["youtube", "यूट्यूब", "u tube", "utube"]):
+                open_youtube(user_text)
+            else:
+                if any(w in low for w in ["backup", "data backup", "code backup", "file backup", "बैकअप"]):
+                    send_code_backup_telegram()
+                    continue
+                ask_gemini(user_text)
+
+            active_until = time.time() + 30
+    finally:
+        stop_background_music(silent=True)
+        subprocess.run(["termux-wake-unlock"])
 
 if __name__ == "__main__":
     main()
 
+# ==================== WEB APP & API (RENDER) ====================
 import json as _json
 
 HTML_UI = """<!DOCTYPE html>
@@ -1440,9 +936,14 @@ HTML_UI = """<!DOCTYPE html>
   .msg { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.45; word-wrap: break-word; }
   .msg.user { align-self: flex-end; background: linear-gradient(135deg, #7c3aed, var(--neon)); color: #fff; border-bottom-right-radius: 4px; }
   .msg.bot { align-self: flex-start; background: var(--card); border: 1px solid var(--card-border); color: #f1f5f9; border-bottom-left-radius: 4px; }
-  .chat-bar { display: flex; gap: 8px; padding: 10px 0 6px; align-items: center; }
-  .chat-bar input { flex: 1; padding: 12px 16px; border-radius: 24px; background: var(--card); border: 1px solid var(--card-border); color: #fff; font-size: 14px; outline: none; }
-  .chat-bar button.mic-sm { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--card-border); background: var(--card); color: #fff; font-size: 18px; cursor: pointer; }
+  .chat-bar { display: flex; gap: 6px; padding: 10px 0 6px; align-items: center; }
+  .chat-bar input[type="text"] { flex: 1; padding: 12px 14px; border-radius: 24px; background: var(--card); border: 1px solid var(--card-border); color: #fff; font-size: 14px; outline: none; }
+  .chat-bar button.mic-sm { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--card-border); background: var(--card); color: #fff; font-size: 17px; cursor: pointer; flex-shrink: 0; }
+
+  .dash-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .dash-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 12px 8px; text-align: center; }
+  .dash-card .dc-val { font-size: 17px; font-weight: 700; color: #c084fc; }
+  .dash-card .dc-lbl { font-size: 10px; color: var(--muted); margin-top: 3px; }
 
   .section-title { font-size: 11px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; margin: 14px 4px 8px; }
   .set-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 16px; overflow: hidden; margin-bottom: 10px; }
@@ -1451,6 +952,7 @@ HTML_UI = """<!DOCTYPE html>
   .set-row .label { font-size: 14px; font-weight: 500; }
   .set-row .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .badge { font-size: 11px; padding: 4px 10px; border-radius: 12px; background: rgba(34,197,94,0.18); color: #4ade80; border: 1px solid rgba(34,197,94,0.35); }
+  .badge.off { background: rgba(148,163,184,0.15); color: #94a3b8; border-color: rgba(148,163,184,0.3); }
   .modes-wrap { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
   .mode-chip { padding: 7px 14px; border-radius: 18px; font-size: 12px; background: #0c0818; border: 1px solid var(--card-border); color: var(--muted); cursor: pointer; }
   .mode-chip.active { background: linear-gradient(135deg, #7c3aed, var(--neon2)); color: #fff; border-color: transparent; }
@@ -1486,21 +988,9 @@ HTML_UI = """<!DOCTYPE html>
   }
   #voiceOverlay.open { display: flex; }
 
-  .avatar-stage {
-    position: relative;
-    width: 248px;
-    height: 248px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-  }
-
+  .avatar-stage { position: relative; width: 248px; height: 248px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
   .neon-halo {
-    position: absolute;
-    inset: -8px;
-    border-radius: 50%;
-    padding: 5px;
+    position: absolute; inset: -8px; border-radius: 50%; padding: 5px;
     background: conic-gradient(from 0deg, #a855f7, #ec4899, #38bdf8, #a855f7);
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
     mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
@@ -1508,89 +998,43 @@ HTML_UI = """<!DOCTYPE html>
     filter: drop-shadow(0 0 18px rgba(168,85,247,0.9));
     transition: all 0.3s ease;
   }
-
   .avatar-stage::before {
-    content: "";
-    position: absolute;
-    inset: -16px;
-    border-radius: 50%;
+    content: ""; position: absolute; inset: -16px; border-radius: 50%;
     background: radial-gradient(circle, rgba(168,85,247,0.45), rgba(56,189,248,0.22), transparent 70%);
-    filter: blur(18px);
-    z-index: 0;
-    animation: auraPulse 2.4s ease-in-out infinite;
-    transition: all 0.3s ease;
+    filter: blur(18px); z-index: 0; animation: auraPulse 2.4s ease-in-out infinite;
   }
-
   .avatar-video-wrap {
-    position: relative;
-    width: 230px;
-    height: 230px;
-    border-radius: 50%;
-    overflow: hidden;
-    z-index: 2;
-    background: #0b0714;
-    border: 3px solid rgba(255,255,255,0.2);
+    position: relative; width: 230px; height: 230px; border-radius: 50%; overflow: hidden; z-index: 2;
+    background: #0b0714; border: 3px solid rgba(255,255,255,0.2);
     box-shadow: 0 0 35px rgba(56,189,248,0.55), inset 0 0 24px rgba(168,85,247,0.45);
     transition: box-shadow 0.3s ease, transform 0.3s ease;
   }
+  .avatar-video-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-  .avatar-video-wrap video {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .avatar-stage.state-listening .neon-halo {
-    animation-duration: 5s;
-    background: conic-gradient(from 0deg, #38bdf8, #a855f7, #38bdf8);
-    filter: drop-shadow(0 0 16px rgba(56,189,248,0.8));
-  }
-  .avatar-stage.state-listening .avatar-video-wrap {
-    box-shadow: 0 0 32px rgba(56,189,248,0.55), 0 0 60px rgba(168,85,247,0.3);
-  }
-
-  .avatar-stage.state-thinking .neon-halo {
-    animation-duration: 1.4s;
-    background: conic-gradient(from 0deg, #ec4899, #a855f7, #f59e0b, #ec4899);
-    filter: drop-shadow(0 0 26px rgba(236,72,153,0.95));
-  }
-  .avatar-stage.state-thinking .avatar-video-wrap {
-    box-shadow: 0 0 42px rgba(236,72,153,0.75), 0 0 75px rgba(168,85,247,0.55);
-    transform: scale(1.03);
-  }
-
-  .avatar-stage.state-talking .neon-halo {
-    animation-duration: 1.8s;
-    background: conic-gradient(from 0deg, #22d3ee, #ec4899, #a855f7, #22d3ee);
-    filter: drop-shadow(0 0 32px rgba(34,211,238,1));
-  }
-  .avatar-stage.state-talking .avatar-video-wrap {
-    animation: talkGlow 0.9s ease-in-out infinite alternate;
-  }
+  .avatar-stage.state-listening .neon-halo { animation-duration: 5s; background: conic-gradient(from 0deg, #38bdf8, #a855f7, #38bdf8); filter: drop-shadow(0 0 16px rgba(56,189,248,0.8)); }
+  .avatar-stage.state-thinking .neon-halo { animation-duration: 1.4s; background: conic-gradient(from 0deg, #ec4899, #a855f7, #f59e0b, #ec4899); filter: drop-shadow(0 0 26px rgba(236,72,153,0.95)); }
+  .avatar-stage.state-thinking .avatar-video-wrap { box-shadow: 0 0 42px rgba(236,72,153,0.75), 0 0 75px rgba(168,85,247,0.55); transform: scale(1.03); }
+  .avatar-stage.state-talking .neon-halo { animation-duration: 1.8s; background: conic-gradient(from 0deg, #22d3ee, #ec4899, #a855f7, #22d3ee); filter: drop-shadow(0 0 32px rgba(34,211,238,1)); }
+  .avatar-stage.state-talking .avatar-video-wrap { animation: talkGlow 0.9s ease-in-out infinite alternate; }
 
   @keyframes spinHalo { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   @keyframes auraPulse { 0%, 100% { transform: scale(0.95); opacity: 0.7; } 50% { transform: scale(1.08); opacity: 1; } }
   @keyframes talkGlow {
-    from {
-      box-shadow: 0 0 30px rgba(34,211,238,0.7), 0 0 55px rgba(168,85,247,0.55);
-      transform: scale(1.0);
-    }
-    to {
-      box-shadow: 0 0 50px rgba(236,72,153,0.95), 0 0 90px rgba(34,211,238,0.85);
-      transform: scale(1.04);
-    }
+    from { box-shadow: 0 0 30px rgba(34,211,238,0.7), 0 0 55px rgba(168,85,247,0.55); transform: scale(1.0); }
+    to { box-shadow: 0 0 50px rgba(236,72,153,0.95), 0 0 90px rgba(34,211,238,0.85); transform: scale(1.04); }
   }
 
   .live-status { text-align: center; padding: 0 12px; }
   .live-status h2 { font-size: 24px; font-style: italic; font-weight: 500; color: #fff; text-shadow: 0 0 14px rgba(168,85,247,0.6); }
   .live-status p { font-size: 13px; color: #e2e8f0; margin-top: 8px; max-height: 90px; overflow-y: auto; line-height: 1.45; }
-  .live-controls { display: flex; gap: 28px; align-items: center; }
-  .lc-btn { width: 58px; height: 58px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.12); background: #1e293b; color: #fff; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-  .lc-btn.end { width: 68px; height: 68px; background: #ef4444; font-size: 26px; box-shadow: 0 0 22px rgba(239,68,68,0.55); }
+  .live-controls { display: flex; gap: 22px; align-items: center; }
+  .lc-btn { width: 56px; height: 56px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.12); background: #1e293b; color: #fff; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .lc-btn.end { width: 66px; height: 66px; background: #ef4444; font-size: 26px; box-shadow: 0 0 22px rgba(239,68,68,0.55); }
 </style>
 </head>
 <body>
+
+<input type="file" id="camInput" accept="image/*" capture="environment" style="display:none">
 
 <header>
   <button class="top-btn" onclick="switchTab('chat')">≡</button>
@@ -1618,20 +1062,20 @@ HTML_UI = """<!DOCTYPE html>
   </div>
 
   <div class="quick-grid">
-    <div class="q-card" onclick="switchTab('chat')">
-      <div class="q-ico">💬</div>
-      <div class="q-title">Chat</div>
-      <div class="q-sub">Get instant answers</div>
+    <div class="q-card" onclick="triggerCamera()">
+      <div class="q-ico">📷</div>
+      <div class="q-title">Vision</div>
+      <div class="q-sub">Show camera to Arya</div>
+    </div>
+    <div class="q-card" onclick="switchTab('history')">
+      <div class="q-ico">📊</div>
+      <div class="q-title">Kharcha</div>
+      <div class="q-sub">Expenses & Notes</div>
     </div>
     <div class="q-card" onclick="quickPrompt('Mera ek shandaar AI image prompt likho')">
       <div class="q-ico">🖼️</div>
       <div class="q-title">Prompt</div>
       <div class="q-sub">Create image ideas</div>
-    </div>
-    <div class="q-card" onclick="quickPrompt('Mujhe ek chhota motivation quote sunao')">
-      <div class="q-ico">✍️</div>
-      <div class="q-title">Write</div>
-      <div class="q-sub">Notes, code, content</div>
     </div>
   </div>
 </div>
@@ -1642,14 +1086,31 @@ HTML_UI = """<!DOCTYPE html>
     <div class="msg bot">Namaste Rajababu! Main Arya hoon. Bataiye, kya madad karoon?</div>
   </div>
   <form class="chat-bar" id="chatForm">
+    <button type="button" class="mic-sm" onclick="triggerCamera()">📷</button>
     <button type="button" class="mic-sm" onclick="openVoice()">🎙️</button>
     <input id="chatInp" type="text" placeholder="Message likhein..." autocomplete="off">
     <button type="submit" class="send-pill" id="chatSend">➤</button>
   </form>
 </div>
 
-<!-- HISTORY -->
+<!-- HISTORY & DASHBOARD -->
 <div id="view-history" class="view">
+  <div class="section-title">Expense Dashboard</div>
+  <div class="dash-grid">
+    <div class="dash-card">
+      <div class="dc-val" id="dashToday">₹0</div>
+      <div class="dc-lbl">Aaj ka Kharcha</div>
+    </div>
+    <div class="dash-card">
+      <div class="dc-val" id="dashMonth">₹0</div>
+      <div class="dc-lbl">Is Mahine</div>
+    </div>
+    <div class="dash-card">
+      <div class="dc-val" id="dashBudget">₹0</div>
+      <div class="dc-lbl">Budget</div>
+    </div>
+  </div>
+
   <div class="section-title">Recent Chats</div>
   <div id="histList">
     <div class="hist-item"><small>System</small>Abhi koi nayi chat save nahi hai.</div>
@@ -1673,10 +1134,17 @@ HTML_UI = """<!DOCTYPE html>
   <div class="set-card">
     <div class="set-row" onclick="toggleVoice()">
       <div>
-        <div class="label">Voice Reply (TTS)</div>
-        <div class="sub" id="voiceSub">Hindi (hi-IN) · Active</div>
+        <div class="label">Voice Reply (Edge TTS)</div>
+        <div class="sub" id="voiceSub">Swara Hindi · Natural AI Voice</div>
       </div>
       <span class="badge" id="voiceBadge">ON</span>
+    </div>
+    <div class="set-row" onclick="toggleWakeWord()">
+      <div>
+        <div class="label">Wake Word ("Hey Arya")</div>
+        <div class="sub" id="wakeSub">Off · Mic button se chalu karein</div>
+      </div>
+      <span class="badge off" id="wakeBadge">OFF</span>
     </div>
     <div class="set-row" onclick="clearLocalHistory()">
       <div>
@@ -1700,7 +1168,7 @@ HTML_UI = """<!DOCTYPE html>
   <div class="nav-item active" data-tab="home" onclick="switchTab('home')"><span class="ni">🏠</span>Home</div>
   <div class="nav-item" data-tab="chat" onclick="switchTab('chat')"><span class="ni">💬</span>Chat</div>
   <div class="orb-btn" onclick="openVoice()"></div>
-  <div class="nav-item" data-tab="history" onclick="switchTab('history')"><span class="ni">🕘</span>History</div>
+  <div class="nav-item" data-tab="history" onclick="switchTab('history')"><span class="ni">📊</span>Stats</div>
   <div class="nav-item" data-tab="settings" onclick="switchTab('settings')"><span class="ni">⚙</span>Settings</div>
 </div>
 
@@ -1723,9 +1191,9 @@ HTML_UI = """<!DOCTYPE html>
     <p id="liveSubText">Boliye, main sun rahi hoon</p>
   </div>
   <div class="live-controls">
-    <button class="lc-btn" onclick="toggleVoice()">🔇</button>
+    <button class="lc-btn" onclick="triggerCamera()">📷</button>
     <button class="lc-btn end" onclick="closeVoice()">✕</button>
-    <button class="lc-btn" onclick="openVoice()">🎙️</button>
+    <button class="lc-btn" onclick="toggleVoice()">🔊</button>
   </div>
 </div>
 
@@ -1740,12 +1208,16 @@ HTML_UI = """<!DOCTYPE html>
   const liveSubText = document.getElementById('liveSubText');
   const avatarStage = document.getElementById('avatarStage');
   const avatarVideo = document.getElementById('avatarVideo');
+  const camInput = document.getElementById('camInput');
 
   let voiceEnabled = true;
+  let wakeWordEnabled = false;
   let localHistory = JSON.parse(localStorage.getItem('arya_hist') || '[]');
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
+  let wakeRec = null;
   let liveChatActive = false;
+  let ttsAudio = new Audio();
 
   function setAvatarState(state) {
     avatarStage.classList.remove('state-listening', 'state-thinking', 'state-talking');
@@ -1761,7 +1233,20 @@ HTML_UI = """<!DOCTYPE html>
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.getElementById('view-' + tab).classList.add('active');
     document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
-    if (tab === 'history') renderHistory();
+    if (tab === 'history') {
+      renderHistory();
+      loadDashboard();
+    }
+  }
+
+  async function loadDashboard() {
+    try {
+      const res = await fetch('/dashboard');
+      const d = await res.json();
+      document.getElementById('dashToday').textContent = '₹' + Math.round(d.today || 0);
+      document.getElementById('dashMonth').textContent = '₹' + Math.round(d.month || 0);
+      document.getElementById('dashBudget').textContent = '₹' + Math.round(d.budget || 0);
+    } catch (e) {}
   }
 
   function addMsg(text, cls) {
@@ -1791,13 +1276,18 @@ HTML_UI = """<!DOCTYPE html>
     renderHistory();
   }
 
-  function speakText(text) {
-    if (!voiceEnabled || !('speechSynthesis' in window)) {
-      if (liveChatActive && voiceOverlay.classList.contains('open')) {
-        setTimeout(() => startListeningLoop(), 400);
-      } else {
-        setAvatarState('listening');
-      }
+  function afterSpeakDone() {
+    if (liveChatActive && voiceOverlay.classList.contains('open')) {
+      startListeningLoop();
+    } else {
+      setAvatarState('listening');
+      if (wakeWordEnabled) startWakeListener();
+    }
+  }
+
+  function browserSpeakFallback(text) {
+    if (!('speechSynthesis' in window)) {
+      afterSpeakDone();
       return;
     }
     window.speechSynthesis.cancel();
@@ -1805,14 +1295,36 @@ HTML_UI = """<!DOCTYPE html>
     u.lang = 'hi-IN';
     u.rate = 1.0;
     u.onstart = () => setAvatarState('talking');
-    u.onend = () => {
-      if (liveChatActive && voiceOverlay.classList.contains('open')) {
-        startListeningLoop();
-      } else {
-        setAvatarState('listening');
-      }
-    };
+    u.onend = () => afterSpeakDone();
+    u.onerror = () => afterSpeakDone();
     window.speechSynthesis.speak(u);
+  }
+
+  async function speakText(text) {
+    if (!voiceEnabled) {
+      afterSpeakDone();
+      return;
+    }
+    try {
+      if (rec) { try { rec.abort(); } catch (e) {} }
+      ttsAudio.pause();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      setAvatarState('talking');
+      const res = await fetch('/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      if (!res.ok) throw new Error('Edge TTS unavailable');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      ttsAudio.src = url;
+      ttsAudio.onended = () => { URL.revokeObjectURL(url); afterSpeakDone(); };
+      ttsAudio.onerror = () => { URL.revokeObjectURL(url); browserSpeakFallback(text); };
+      await ttsAudio.play();
+    } catch (e) {
+      browserSpeakFallback(text);
+    }
   }
 
   function startListeningLoop() {
@@ -1825,6 +1337,7 @@ HTML_UI = """<!DOCTYPE html>
       liveSubText.textContent = 'Chrome browser use karein';
       return;
     }
+    if (wakeRec) { try { wakeRec.abort(); } catch (e) {} }
     if (rec) { try { rec.abort(); } catch (e) {} }
     rec = new SpeechRec();
     rec.lang = 'hi-IN';
@@ -1844,6 +1357,45 @@ HTML_UI = """<!DOCTYPE html>
     rec.start();
   }
 
+  function startWakeListener() {
+    if (!wakeWordEnabled || liveChatActive || !SpeechRec) return;
+    if (wakeRec) { try { wakeRec.abort(); } catch (e) {} }
+    wakeRec = new SpeechRec();
+    wakeRec.lang = 'hi-IN';
+    wakeRec.continuous = true;
+    wakeRec.interimResults = true;
+    wakeRec.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = (e.results[i][0].transcript || '').toLowerCase();
+        if (t.includes('arya') || t.includes('आर्या') || t.includes('aarya')) {
+          try { wakeRec.abort(); } catch (err) {}
+          openVoice();
+          return;
+        }
+      }
+    };
+    wakeRec.onend = () => {
+      if (wakeWordEnabled && !liveChatActive) {
+        setTimeout(() => startWakeListener(), 500);
+      }
+    };
+    try { wakeRec.start(); } catch (e) {}
+  }
+
+  function toggleWakeWord() {
+    wakeWordEnabled = !wakeWordEnabled;
+    const badge = document.getElementById('wakeBadge');
+    const sub = document.getElementById('wakeSub');
+    badge.textContent = wakeWordEnabled ? 'ON' : 'OFF';
+    badge.classList.toggle('off', !wakeWordEnabled);
+    sub.textContent = wakeWordEnabled ? 'Active · "Arya" bolte hi khul jayegi' : 'Off · Mic button se chalu karein';
+    if (wakeWordEnabled) {
+      startWakeListener();
+    } else if (wakeRec) {
+      try { wakeRec.abort(); } catch (e) {}
+    }
+  }
+
   function openVoice() {
     voiceOverlay.classList.add('open');
     liveChatActive = true;
@@ -1854,19 +1406,65 @@ HTML_UI = """<!DOCTYPE html>
     liveChatActive = false;
     voiceOverlay.classList.remove('open');
     if (rec) { try { rec.abort(); } catch (e) {} }
+    ttsAudio.pause();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     setAvatarState('listening');
+    if (wakeWordEnabled) startWakeListener();
   }
 
   function toggleVoice() {
     voiceEnabled = !voiceEnabled;
-    document.getElementById('voiceBadge').textContent = voiceEnabled ? 'ON' : 'OFF';
-    document.getElementById('voiceSub').textContent = voiceEnabled ? 'Hindi (hi-IN) · Active' : 'Muted';
-    if (!voiceEnabled && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    const badge = document.getElementById('voiceBadge');
+    badge.textContent = voiceEnabled ? 'ON' : 'OFF';
+    badge.classList.toggle('off', !voiceEnabled);
+    document.getElementById('voiceSub').textContent = voiceEnabled ? 'Swara Hindi · Natural AI Voice' : 'Muted';
+    if (!voiceEnabled) {
+      ttsAudio.pause();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       setAvatarState('listening');
     }
   }
+
+  function triggerCamera() {
+    camInput.value = '';
+    camInput.click();
+  }
+
+  camInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const b64 = reader.result;
+      addMsg('📷 [Photo bheji gayi]', 'user');
+      if (voiceOverlay.classList.contains('open')) {
+        setAvatarState('thinking');
+        liveStatusText.textContent = 'Dekh rahi hoon...';
+        liveSubText.textContent = 'Photo samajh rahi hoon...';
+      } else {
+        switchTab('chat');
+      }
+      try {
+        const res = await fetch('/vision', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: b64, question: 'Is photo mein kya hai?' })
+        });
+        const data = await res.json();
+        const reply = data.reply || 'Photo samajh nahi aayi.';
+        addMsg(reply, 'bot');
+        if (voiceOverlay.classList.contains('open')) {
+          liveStatusText.textContent = 'Arya';
+          liveSubText.textContent = reply;
+        }
+        speakText(reply);
+      } catch (err) {
+        addMsg('Vision error: server se sampark nahi ho paya.', 'bot');
+        afterSpeakDone();
+      }
+    };
+    reader.readAsDataURL(file);
+  });
 
   document.querySelectorAll('.mode-chip').forEach(c => {
     c.addEventListener('click', () => {
@@ -1902,19 +1500,21 @@ HTML_UI = """<!DOCTYPE html>
     }
 
     const low = q.toLowerCase();
+    if (low.includes('vision mode') || low.includes('camera kholo') || low.includes('photo dekho')) {
+      triggerCamera();
+      return;
+    }
     if (low.includes('youtube') || low.includes('यूट्यूब')) {
       const song = q.replace(/youtube|यूट्यूब|open|kholo|play|chalao|bajao|par|mein|me|खोलो|चलाओ|बजाओ/gi, '').trim();
       const url = song ? `https://www.youtube.com/results?search_query=${encodeURIComponent(song)}` : 'https://www.youtube.com';
       const msg = song ? `YouTube par "${song}" khol rahi hoon!` : 'YouTube khol rahi hoon!';
       addMsg(msg, 'bot');
-      setAvatarState('talking');
       speakText(msg);
       window.open(url, '_blank');
       return;
     }
     if (low.includes('whatsapp') || low.includes('व्हाट्सएप')) {
       addMsg('WhatsApp khol rahi hoon!', 'bot');
-      setAvatarState('talking');
       speakText('WhatsApp khol rahi hoon!');
       window.open('https://api.whatsapp.com/send', '_blank');
       return;
@@ -1924,7 +1524,6 @@ HTML_UI = """<!DOCTYPE html>
       const url = query ? `https://www.google.com/search?q=${encodeURIComponent(query)}` : 'https://www.google.com';
       const msg = query ? `Google par "${query}" search kar rahi hoon!` : 'Google khol rahi hoon!';
       addMsg(msg, 'bot');
-      setAvatarState('talking');
       speakText(msg);
       window.open(url, '_blank');
       return;
@@ -1942,12 +1541,11 @@ HTML_UI = """<!DOCTYPE html>
       if (voiceOverlay.classList.contains('open')) {
         liveStatusText.textContent = 'Arya';
         liveSubText.textContent = reply;
-        setAvatarState('talking');
       }
       speakText(reply);
     } catch (err) {
       addMsg('Connection error: server se sampark nahi ho paya.', 'bot');
-      setAvatarState('listening');
+      afterSpeakDone();
     }
   }
 
@@ -1974,6 +1572,9 @@ def _arya_web_reply(msg):
     elif "girlfriend mode" in low:
         current_mode = "girlfriend"
         return "Girlfriend mode on ho gaya jaan! Bolo kya baat hai?"
+    elif "gutter" in low:
+        current_mode = "gutter"
+        return "Gutter mode on ho gaya! Ab batao Rajababu, kiski band bajani hai?"
     try:
         captured = []
         orig_speak = globals().get("speak")
@@ -1993,6 +1594,17 @@ def _arya_web_reply(msg):
     except Exception as e:
         return f"Error: {e}"
 
+def _edge_tts_mp3(text):
+    import edge_tts
+    async def _gen():
+        comm = edge_tts.Communicate(text, VOICE)
+        buf = bytearray()
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                buf.extend(chunk["data"])
+        return bytes(buf)
+    return asyncio.run(_gen())
+
 def app(environ, start_response):
     path = environ.get('PATH_INFO', '/')
     method = environ.get('REQUEST_METHOD', 'GET')
@@ -2010,6 +1622,68 @@ def app(environ, start_response):
             body = _json.dumps({'reply': f'Server error: {e}'}).encode('utf-8')
             start_response('500 Internal Server Error', [('Content-Type', 'application/json')])
             return [body]
+
+    if path == '/vision' and method == 'POST':
+        try:
+            length = int(environ.get('CONTENT_LENGTH', 0) or 0)
+            raw = environ['wsgi.input'].read(length) if length else b'{}'
+            data = _json.loads(raw.decode('utf-8') or '{}')
+            img_b64 = data.get('image', '')
+            q = data.get('question', 'Is photo mein kya hai?')
+            if ',' in img_b64:
+                img_b64 = img_b64.split(',', 1)[1]
+            img_bytes = base64.b64decode(img_b64)
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=[
+                    types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
+                    f"Is photo mein kya hai? User ka sawaal: {q}. Chhota (1-2 line) aur natural Hindi/Hinglish jawab do."
+                ]
+            )
+            body = _json.dumps({'reply': response.text.strip()}).encode('utf-8')
+            start_response('200 OK', [('Content-Type', 'application/json')])
+            return [body]
+        except Exception as e:
+            body = _json.dumps({'reply': f'Vision error: {e}'}).encode('utf-8')
+            start_response('500 Internal Server Error', [('Content-Type', 'application/json')])
+            return [body]
+
+    if path == '/speak' and method == 'POST':
+        try:
+            length = int(environ.get('CONTENT_LENGTH', 0) or 0)
+            raw = environ['wsgi.input'].read(length) if length else b'{}'
+            data = _json.loads(raw.decode('utf-8') or '{}')
+            txt = str(data.get('text', '')).strip()
+            if not txt:
+                start_response('400 Bad Request', [('Content-Type', 'text/plain')])
+                return [b'Empty text']
+            mp3_data = _edge_tts_mp3(txt)
+            start_response('200 OK', [
+                ('Content-Type', 'audio/mpeg'),
+                ('Content-Length', str(len(mp3_data))),
+                ('Cache-Control', 'no-cache')
+            ])
+            return [mp3_data]
+        except Exception as e:
+            body = str(e).encode('utf-8')
+            start_response('500 Internal Server Error', [('Content-Type', 'text/plain')])
+            return [body]
+
+    if path == '/dashboard' and method == 'GET':
+        today_total = 0
+        month_total = 0
+        try:
+            today_total = arya_cloud.get_total("today")
+            month_total = arya_cloud.get_total("month")
+        except Exception:
+            pass
+        body = _json.dumps({
+            'today': today_total,
+            'month': month_total,
+            'budget': get_budget()
+        }).encode('utf-8')
+        start_response('200 OK', [('Content-Type', 'application/json')])
+        return [body]
 
     if path in ('/listening.mp4', '/thinking.mp4', '/talking.mp4'):
         vid_name = path.lstrip('/')
